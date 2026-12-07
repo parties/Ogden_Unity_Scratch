@@ -20,7 +20,9 @@ using TMPro;
 using Unity.VisualScripting;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.Events;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
@@ -29,8 +31,12 @@ public static class CoinDoorDemoBuilder
     const string Folder = "Assets/Scenes/Demos/CoinDoor";
     const string GraphFolder = Folder + "/Graphs";
     const string BaseScene = Folder + "/CoinDoor0_Base.unity";
+    const string CSharpScene = Folder + "/CoinDoor1_CSharp.unity";
     const string ScriptGraphScene = Folder + "/CoinDoor2_ScriptGraph.unity";
+    const string HybridScene = Folder + "/CoinDoor3_Hybrid.unity";
+    const string UnityEventsScene = Folder + "/CoinDoor4_UnityEvents.unity";
     const string CoinCollectorGraph = GraphFolder + "/CoinCollectorGraph.asset";
+    const string CoinRulesGraph = GraphFolder + "/CoinRules.asset";
 
     const string Characters = "Assets/Assets2D/Kenney - New Platformer Pack v1.1/Sprites/Characters/Default/";
     const string Tiles = "Assets/Assets2D/Kenney - New Platformer Pack v1.1/Sprites/Tiles/Default/";
@@ -70,10 +76,21 @@ public static class CoinDoorDemoBuilder
         MakeBaseScene();
 
         MakeGraph(CoinCollectorGraph, BuildCoinCollectorGraph);
+        MakeGraph(CoinRulesGraph, BuildCoinRulesGraph);
         AssetDatabase.SaveAssets();
+
+        MakeVersionScene(CSharpScene,
+            "Version 1, C#: the logic is in CoinCollector.cs on Player. WASD to move.",
+            SetUpCSharpVersion);
         MakeVersionScene(ScriptGraphScene,
             "Version 2, Script Graph: the logic is in the Script Graph on Player (Graphs/CoinCollectorGraph). WASD to move.",
             SetUpScriptGraphVersion);
+        MakeVersionScene(HybridScene,
+            "Version 3, Hybrid: the rules are in the Script Graph on Player (Graphs/CoinRules); the Counter, Door and Message blocks do the work. WASD to move.",
+            SetUpHybridVersion);
+        MakeVersionScene(UnityEventsScene,
+            "Version 4, UnityEvents: the logic is wired in the Inspector, on each coin's and the Exit's TouchEvent and on CoinCounter's Counter. WASD to move.",
+            SetUpUnityEventsVersion);
 
         AssetDatabase.SaveAssets();
     }
@@ -284,6 +301,16 @@ public static class CoinDoorDemoBuilder
         Log("made", path);
     }
 
+    static void SetUpCSharpVersion()
+    {
+        var collector = GameObject.Find("Player").AddComponent<CoinCollector>();
+        collector.label = GameObject.Find("Canvas/Label").GetComponent<TMP_Text>();
+        collector.door = GameObject.Find("Door");
+        collector.goal = 3;
+        collector.coins = 0;
+        EditorUtility.SetDirty(collector);
+    }
+
     static void SetUpScriptGraphVersion()
     {
         var graph = LoadGraph(CoinCollectorGraph);
@@ -299,6 +326,71 @@ public static class CoinDoorDemoBuilder
         Declare(variables, "door", GameObject.Find("Door"), typeof(GameObject));
         EditorUtility.SetDirty(variables);
         EditorUtility.SetDirty(machine);
+    }
+
+    static void SetUpHybridVersion()
+    {
+        var graph = LoadGraph(CoinRulesGraph);
+        AddBlocks(out var counter, out var door, out var message);
+
+        var player = GameObject.Find("Player");
+        var machine = player.AddComponent<ScriptMachine>(); // adds Variables too
+        machine.nest.source = GraphSource.Macro;
+        machine.nest.macro = graph;
+
+        var variables = player.GetComponent<Variables>();
+        Declare(variables, "counter", counter, typeof(Counter));
+        Declare(variables, "door", door, typeof(Door));
+        Declare(variables, "message", message, typeof(Message));
+        EditorUtility.SetDirty(variables);
+        EditorUtility.SetDirty(machine);
+    }
+
+    static void SetUpUnityEventsVersion()
+    {
+        AddBlocks(out var counter, out var door, out var message);
+
+        if (counter.onGoalReached == null) counter.onGoalReached = new UnityEvent();
+        UnityEventTools.AddVoidPersistentListener(counter.onGoalReached, new UnityAction(door.Open));
+        EditorUtility.SetDirty(counter);
+
+        for (int i = 1; i <= 3; i++)
+        {
+            var coin = GameObject.Find("Coin" + i);
+            var touch = AddTouchEvent(coin);
+            UnityEventTools.AddVoidPersistentListener(touch.onTouched, new UnityAction(counter.AddOne));
+            UnityEventTools.AddBoolPersistentListener(touch.onTouched, new UnityAction<bool>(coin.SetActive), false);
+        }
+
+        var exitTouch = AddTouchEvent(GameObject.Find("Exit"));
+        UnityEventTools.AddStringPersistentListener(exitTouch.onTouched, new UnityAction<string>(message.Show), "You win!");
+    }
+
+    static TouchEvent AddTouchEvent(GameObject target)
+    {
+        var touch = target.AddComponent<TouchEvent>();
+        touch.targetTag = "Player";
+        if (touch.onTouched == null) touch.onTouched = new UnityEvent();
+        EditorUtility.SetDirty(touch);
+        return touch;
+    }
+
+    // The teacher-provided blocks used by V3 and V4: Counter on a CoinCounter
+    // object showing on Label, Door on Door, Message on Label.
+    static void AddBlocks(out Counter counter, out Door door, out Message message)
+    {
+        var label = GameObject.Find("Canvas/Label");
+
+        counter = new GameObject("CoinCounter").AddComponent<Counter>();
+        counter.label = label.GetComponent<TMP_Text>();
+        EditorUtility.SetDirty(counter);
+
+        door = GameObject.Find("Door").AddComponent<Door>();
+        door.openSprite = doorOpen;
+        EditorUtility.SetDirty(door);
+
+        message = label.AddComponent<Message>();
+        EditorUtility.SetDirty(message);
     }
 
     // Opening a scene can unload an asset made earlier in the same run, so a
@@ -340,12 +432,7 @@ public static class CoinDoorDemoBuilder
     // V2: the whole mechanic as a graph. Unit numbers match the plan's table.
     static void BuildCoinCollectorGraph(FlowGraph g)
     {
-        var u1 = Place(g, new OnTriggerEnter2D(), 0, 0);
-        var u2 = Place(g, Invoke(typeof(Component), "CompareTag", typeof(string)), 1, 1);
-        Default(u2, "%tag", "Coin");
-        var u3 = Place(g, new If(), 2, 0);
-        var u4 = Place(g, new GetMember(new Member(typeof(Component), "gameObject")), 2, 2);
-        var u5 = Place(g, Invoke(typeof(UnityEngine.Object), "Destroy", typeof(UnityEngine.Object)), 3, 0);
+        AddCoinCheck(g, out var u1, out var u3, out var u5);
         var u6 = Place(g, Variable(new GetVariable()), 3, 2);
         Default(u6, "name", "coins");
         var u7 = Place(g, new Literal(typeof(int), 1), 3, 3);
@@ -372,12 +459,6 @@ public static class CoinDoorDemoBuilder
         var u22 = Place(g, new SetMember(new Member(typeof(TMP_Text), "text")), 7, 6);
         Default(u22, "input", "You win!");
 
-        Value(g, u1, "collider", u2, "target");
-        Control(g, u1, "trigger", u3, "enter");
-        Value(g, u2, "result", u3, "condition");
-        Value(g, u1, "collider", u4, "target");
-        Control(g, u3, "ifTrue", u5, "enter");
-        Value(g, u4, "value", u5, "%obj");
         Value(g, u6, "value", u8, "0");
         Value(g, u7, "output", u8, "1");
         Control(g, u5, "exit", u9, "assign");
@@ -400,6 +481,68 @@ public static class CoinDoorDemoBuilder
         Value(g, u20, "result", u21, "condition");
         Control(g, u21, "ifTrue", u22, "assign");
         Value(g, u14, "value", u22, "target");
+    }
+
+    // V3: the blocks do the work; the graph keeps the rules, including the
+    // "3 coins?" check. Unit numbers match the plan's table.
+    static void BuildCoinRulesGraph(FlowGraph g)
+    {
+        AddCoinCheck(g, out var u1, out var u3, out var u5);
+        var u6 = Place(g, Variable(new GetVariable()), 3, 2);
+        Default(u6, "name", "counter");
+        var u7 = Place(g, Invoke(typeof(Counter), "AddOne"), 4, 0);
+        var u8 = Place(g, new GetMember(new Member(typeof(Counter), "count")), 4, 2);
+        var u9 = Place(g, new GetMember(new Member(typeof(Counter), "goal")), 4, 3);
+        var u10 = Place(g, new GreaterOrEqual(), 5, 2);
+        var u11 = Place(g, new If(), 6, 0);
+        var u12 = Place(g, Variable(new GetVariable()), 6, 2);
+        Default(u12, "name", "door");
+        var u13 = Place(g, Invoke(typeof(Door), "Open"), 7, 0);
+        var u14 = Place(g, Invoke(typeof(Component), "CompareTag", typeof(string)), 1, 4);
+        Default(u14, "%tag", "Exit");
+        var u15 = Place(g, new If(), 2, 5);
+        var u16 = Place(g, Variable(new GetVariable()), 2, 6);
+        Default(u16, "name", "message");
+        var u17 = Place(g, Invoke(typeof(Message), "Show", typeof(string)), 3, 5);
+        Default(u17, "%text", "You win!");
+
+        Control(g, u5, "exit", u7, "enter");
+        Value(g, u6, "value", u7, "target");
+        Value(g, u6, "value", u8, "target");
+        Value(g, u6, "value", u9, "target");
+        Value(g, u8, "value", u10, "a");
+        Value(g, u9, "value", u10, "b");
+        Control(g, u7, "exit", u11, "enter");
+        Value(g, u10, "comparison", u11, "condition");
+        Control(g, u11, "ifTrue", u13, "enter");
+        Value(g, u12, "value", u13, "target");
+        Value(g, u1, "collider", u14, "target");
+        Control(g, u3, "ifFalse", u15, "enter");
+        Value(g, u14, "result", u15, "condition");
+        Control(g, u15, "ifTrue", u17, "enter");
+        Value(g, u16, "value", u17, "target");
+    }
+
+    // Units 1-5 of both graphs: on a touch, if it is a Coin, destroy it.
+    static void AddCoinCheck(FlowGraph g, out IUnit trigger, out IUnit ifCoin, out IUnit destroy)
+    {
+        var u1 = Place(g, new OnTriggerEnter2D(), 0, 0);
+        var u2 = Place(g, Invoke(typeof(Component), "CompareTag", typeof(string)), 1, 1);
+        Default(u2, "%tag", "Coin");
+        var u3 = Place(g, new If(), 2, 0);
+        var u4 = Place(g, new GetMember(new Member(typeof(Component), "gameObject")), 2, 2);
+        var u5 = Place(g, Invoke(typeof(UnityEngine.Object), "Destroy", typeof(UnityEngine.Object)), 3, 0);
+
+        Value(g, u1, "collider", u2, "target");
+        Control(g, u1, "trigger", u3, "enter");
+        Value(g, u2, "result", u3, "condition");
+        Value(g, u1, "collider", u4, "target");
+        Control(g, u3, "ifTrue", u5, "enter");
+        Value(g, u4, "value", u5, "%obj");
+
+        trigger = u1;
+        ifCoin = u3;
+        destroy = u5;
     }
 
     static T Place<T>(FlowGraph g, T unit, int column, int row) where T : IUnit
