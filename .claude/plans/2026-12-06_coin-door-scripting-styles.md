@@ -1,16 +1,7 @@
 ---
-status: open
-kind: plan
-open:
-  - "S1 preconditions"
-  - "S2 TextMesh Pro essentials"
-  - "S3 C# scripts (blocks + C# version)"
-  - "S4 tests, base scene, Script Graph version (risk first)"
-  - "S5 C#, Hybrid and UnityEvents versions"
-  - "S6 hand-build guides and comparison"
-  - "S7 commit, push, PR"
-  - "Eric verifies: play each CoinDoor scene, read both graphs, build the Hybrid version by hand from its guide"
-landed: []
+issue: ERI-213
+loops:
+  - "2026-12-06: 3 rounds, ready"
 ---
 
 # Coin Door: one mechanic, scripted four ways
@@ -97,8 +88,8 @@ All scenes live in `Assets/Scenes/Demos/CoinDoor/`, and graphs in
 |---|---|---|
 | `CoinDoor0_Base.unity` | nothing (starting point for every guide) | `TopDownMover` |
 | `CoinDoor1_CSharp.unity` | `CoinCollector.cs` on Player | `CoinCollector` |
-| `CoinDoor2_ScriptGraph.unity` | `Graphs/CoinCollectorGraph.asset` on Player (Script Machine, source Graph) | Variables on Player: `coins` (int 0), `goal` (int 3), `label` (TMP_Text → Label), `door` (GameObject → Door) |
-| `CoinDoor3_Hybrid.unity` | `Graphs/CoinRules.asset` on Player | blocks `Counter`, `Door`, `Message`; Variables on Player: `counter`, `door`, `message` |
+| `CoinDoor2_ScriptGraph.unity` | `Graphs/CoinCollectorGraph.asset` on Player (Script Machine with Source `Graph` in the Inspector; in code `machine.nest.source = GraphSource.Macro; machine.nest.macro = asset;`) | Variables on Player: `coins` (int 0), `goal` (int 3), `label` (TMP_Text → Label), `door` (GameObject → Door) |
+| `CoinDoor3_Hybrid.unity` | `Graphs/CoinRules.asset` on Player (Script Machine, same source setup) | blocks `Counter`, `Door`, `Message`; Variables on Player: `counter`, `door`, `message` |
 | `CoinDoor4_UnityEvents.unity` | Inspector wiring only | blocks `TouchEvent`, `Counter`, `Door`, `Message` |
 
 The logic of each version:
@@ -109,18 +100,99 @@ The logic of each version:
   `if (coins >= goal) door.SetActive(false)`. Then
   `if (other.tag == "Exit")` → `label.text = "You win!"`. Public fields: `label`,
   `door`, `goal` (3), and `coins` ("watch it change while the game is playing").
-- **V2 Script Graph**: the same steps, node for node: On Trigger Enter 2D, the
-  tag check, If, Destroy, Set Variable `coins` + 1, building the label string,
-  Set Text, the `>=` compare, If, Set Active false, and the Exit branch.
-- **V3 Hybrid** `CoinRules`: On Trigger Enter 2D → the tag is `Coin` → If →
-  Destroy the coin → `Counter.AddOne()` → `Counter.count >= Counter.goal` → If →
-  `Door.Open()`. Exit branch: the tag is `Exit` → If → `Message.Show("You win!")`.
-  The condition stays in the graph; the blocks do the work. Compare against
-  `Counter.goal`, not a typed literal 3.
+- **V2 Script Graph** and **V3 Hybrid**: the exact unit lists are in
+  "Graph units" below.
 - **V4 UnityEvents**: each coin's `TouchEvent` (Tag `Player`) runs
   On Touched → `Counter.AddOne` and `GameObject.SetActive(false)` on the coin
   itself. `Counter` On Goal Reached → `Door.Open`. The Exit's `TouchEvent`
   runs On Touched → `Message.Show` with the static string `You win!`.
+
+### Graph units (exact)
+
+Each row is one unit in the graph asset. A constant goes in the unit's
+inline port default when the port can hold one: a port typed `string`, `bool`,
+a number or a Unity object. `GenericSum` ("Add") inputs are typed `object` and
+cannot hold a default (`ValueInput.cs:56`); an unconnected one throws at
+runtime. Their constants are therefore `Literal` units
+(`new Literal(typeof(int), 1)`, `new Literal(typeof(string), "Coins: ")`). A
+student building the graph by hand has to do the same.
+
+Port keys come from the package source:
+
+- `OnTriggerEnter2D`: `trigger`, `collider`.
+- `If`: `enter`, `condition`, `ifTrue`, `ifFalse`.
+- `GetVariable`: `value`. `SetVariable`: `assign`, `input`, `assigned`, `output`.
+- `GenericSum`: inputs `0`, `1`, … (set by `inputCount`), output `sum`.
+- `GreaterOrEqual`: `a`, `b`, `comparison`. `Literal`: `output`.
+- `GetMember`: `target`, `value`. `SetMember`: `assign`, `target`, `input`, `assigned`.
+- `InvokeMember`: `enter`, `exit`, `target`, `result`, and each parameter as
+  `%<parameter name>` (`%tag`, `%obj`, `%value`, `%text`).
+
+Variable units use `kind = VariableKind.Object` with the variable name as the
+inline default of `name`, and an empty `object` port, so they read the Player's
+own Variables. Create the asset with
+`ScriptableObject.CreateInstance<ScriptGraphAsset>()`, not
+`ScriptGraphAsset.DefaultGraph()`, so the graph has no
+`GraphInput`/`GraphOutput` units.
+
+**V2 `CoinCollectorGraph`: 22 units**
+
+| # | Unit (class) | Setup | Wired from |
+|---|---|---|---|
+| 1 | `OnTriggerEnter2D` | | |
+| 2 | `InvokeMember` `Component.CompareTag(string)` | `%tag` = `Coin` | target ← 1.collider |
+| 3 | `If` | | enter ← 1.trigger; condition ← 2.result |
+| 4 | `GetMember` `Component.gameObject` | | target ← 1.collider |
+| 5 | `InvokeMember` `UnityEngine.Object.Destroy(Object)` | | enter ← 3.ifTrue; %obj ← 4.value |
+| 6 | `GetVariable` | `coins` | |
+| 7 | `Literal` int | `1` | |
+| 8 | `GenericSum`, 2 inputs | | 0 ← 6.value; 1 ← 7.output |
+| 9 | `SetVariable` | `coins` | assign ← 5.exit; input ← 8.sum |
+| 10 | `GetVariable` | `goal` | |
+| 11 | `Literal` string | `Coins: ` | |
+| 12 | `Literal` string | ` / ` | |
+| 13 | `GenericSum`, 4 inputs | | 0 ← 11.output; 1 ← 9.output; 2 ← 12.output; 3 ← 10.value |
+| 14 | `GetVariable` | `label` | |
+| 15 | `SetMember` `TMP_Text.text` | | assign ← 9.assigned; target ← 14.value; input ← 13.sum |
+| 16 | `GreaterOrEqual` | | a ← 9.output; b ← 10.value |
+| 17 | `If` | | enter ← 15.assigned; condition ← 16.comparison |
+| 18 | `GetVariable` | `door` | |
+| 19 | `InvokeMember` `GameObject.SetActive(bool)` | `%value` = `false` | enter ← 17.ifTrue; target ← 18.value |
+| 20 | `InvokeMember` `Component.CompareTag(string)` | `%tag` = `Exit` | target ← 1.collider |
+| 21 | `If` | | enter ← 3.ifFalse; condition ← 20.result |
+| 22 | `SetMember` `TMP_Text.text` | input = `You win!` | assign ← 21.ifTrue; target ← 14.value |
+
+Unit 13 builds the label text with "Add": the package's addition handler
+concatenates as soon as either operand is a string
+(`AdditionHandler.cs:142-144`). The Exit check hangs off the coin check's
+`ifFalse`, which works as an "else if", because a control output connects to
+only one input.
+
+**V3 `CoinRules`: 17 units**
+
+| # | Unit (class) | Setup | Wired from |
+|---|---|---|---|
+| 1–5 | same as V2 units 1–5 | | |
+| 6 | `GetVariable` | `counter` | |
+| 7 | `InvokeMember` `Counter.AddOne()` | | enter ← 5.exit; target ← 6.value |
+| 8 | `GetMember` `Counter.count` | | target ← 6.value |
+| 9 | `GetMember` `Counter.goal` | | target ← 6.value |
+| 10 | `GreaterOrEqual` | | a ← 8.value; b ← 9.value |
+| 11 | `If` | | enter ← 7.exit; condition ← 10.comparison |
+| 12 | `GetVariable` | `door` | |
+| 13 | `InvokeMember` `Door.Open()` | | enter ← 11.ifTrue; target ← 12.value |
+| 14 | `InvokeMember` `Component.CompareTag(string)` | `%tag` = `Exit` | target ← 1.collider |
+| 15 | `If` | | enter ← 3.ifFalse; condition ← 14.result |
+| 16 | `GetVariable` | `message` | |
+| 17 | `InvokeMember` `Message.Show(string)` | `%text` = `You win!` | enter ← 15.ifTrue; target ← 16.value |
+
+The graphs use `CompareTag`, which is the node students find under that name. It
+is safe here because S4 creates the `Coin` and `Exit` tags. V1 keeps Portal's
+`other.tag == "Coin"`.
+
+**The node count** is the number of entries in the graph's serialized
+`elements` array whose `$type` does not contain `Connection`. It must equal the
+count in the heading above (22 and 17).
 
 ### The blocks (`Assets/Scripts/CoinDoor/`)
 
@@ -135,7 +207,9 @@ The logic of each version:
 Every block follows `unity-classroom-blocks`: a header with the version
 `1.0.0`, numbered setup steps and a `Works with:` line; a `[Tooltip]` on every
 public field; it adds or warns about any missing component; and no static
-fields. In V3 and V4, `Counter` sits on a `CoinCounter` object with `label` →
+fields. `CoinCollector` is the exception to the add-or-warn rule: it is the
+script a student types, so it keeps to classroom vocabulary. It still has a
+header and a tooltip on each field. In V3 and V4, `Counter` sits on a `CoinCounter` object with `label` →
 `Label`, and `Message` sits on `Label`.
 
 ## Steps
@@ -192,13 +266,28 @@ anything depends on them.
    For this step it makes: tag `Coin`, tag `Exit`, `CoinDoor0_Base.unity`,
    `CoinCollectorGraph.asset`, and `CoinDoor2_ScriptGraph.unity` (a copy of the
    base plus its logic). The graph is built with the Visual Scripting API
-   (`ScriptGraphAsset`, `FlowGraph.units`, `OnTriggerEnter2D`, `InvokeMember`,
-   `GetMember`, `SetMember`, `If`, `GreaterOrEqual`, Object variables via the
-   `Variables` component), and nodes are placed left to right, readable when
-   opened. Inputs first: a missing sprite or TMP asset logs `missing <path>`
+   exactly as the "Graph units" table says, with Object variables declared
+   on the Player's `Variables` component. Nodes are placed left to right and are
+   readable when opened. Inputs first: a missing sprite or TMP asset logs `missing <path>`
    and exits 1 in batch mode.
-3. Run G3, then G4. Expected: `made` 5, then `passed="3" failed="4"` (the base
-   scene test, the V2 playthrough and the V2 layout test pass).
+3. Run the **reset recipe**, then G3, then G4. Expected: `made` 5, then
+   `passed="3" failed="4"` (the base scene test, the V2 playthrough and the V2
+   graph-shape test pass).
+
+**Reset recipe.** The builder skips anything that already exists, so a fix to
+the builder only reaches the assets after the old ones are gone. Run this
+before every build-and-test cycle in S4 and before the done-line check:
+`rm -rf Assets/Scenes/Demos/CoinDoor Assets/Scenes/Demos/CoinDoor.meta && git restore --source=main --worktree -- ProjectSettings/TagManager.asset`.
+(`git restore --worktree` leaves the index alone; `git checkout main -- <path>` would
+stage main's tag-less TagManager and a later commit would ship it.)
+Every G3 count in this plan starts from that clean state, except the S5 runs,
+which run on top of S4's output on purpose.
+
+**Files Visual Scripting writes for itself** (for example
+`ProjectSettings/VisualScriptingSettings.asset`, or anything under
+`Assets/Unity.VisualScripting.Generated/` that `.gitignore` doesn't already
+cover) are committed in commit 3 and listed by name in the PR body. That keeps
+G3 run 3's "status adds nothing" true.
 
 **Halt rule:** stop after three build-and-test cycles if the V2 playthrough is
 still red. Report what the graph does at runtime and the error. Eric then
@@ -215,7 +304,11 @@ UnityEvent wiring uses `UnityEventTools.AddPersistentListener`, and
 `AddStringPersistentListener` for `You win!`. The V4 coin's `SetActive(false)`
 is a persistent bool listener with `false`.
 
-Done when: G3 run 2 prints `made` 4 and `skipped` 5; G3 run 3 prints `made` 0
+**Partial reset** for a builder fix during S5:
+`rm -f Assets/Scenes/Demos/CoinDoor/CoinDoor{1_CSharp,3_Hybrid,4_UnityEvents}.unity{,.meta} Assets/Scenes/Demos/CoinDoor/Graphs/CoinRules.asset{,.meta}`.
+The next run is then "run 2" again.
+
+Done when (no full reset before these runs): G3 run 2 prints `made` 4 and `skipped` 5; G3 run 3 prints `made` 0
 and `skipped` 9, and `git status --short` adds nothing; G4 prints
 `passed="7" failed="0"`; G5 passes. Commit 4.
 
@@ -226,9 +319,16 @@ Each one starts from "Open `CoinDoor0_Base`" and ends with the scene matching
 its built version. They are written in the Portal header voice: one action per
 numbered step, exact menu paths, exact field names and values.
 
-- Mark every string the student types as ``Type: `...` `` (search terms in the
-  graph's node search, variable names, tags, Inspector strings). V1's guide
-  shows the full `CoinCollector.cs` for the student to type.
+- Mark every string the student types as ``Type: `...` ``. That covers node
+  search terms, variable names, tags and Inspector strings. A value picked from
+  a dropdown is marked ``Pick: `...` `` and not counted. A node's search term is
+  its full title as the node search shows it (for example
+  `On Trigger Enter 2D`): that is the upper bound, like C# without autocomplete.
+- V1's guide shows the full `CoinCollector.cs` in a fenced code block, with no
+  `Type:` marker on it, so it is never counted twice.
+- `Counter`, `Door`, `Message` and `TouchEvent` are teacher-provided in V3 and
+  V4. The guides say "download", and their source counts as 0 typed. The
+  comparison lists them in their own column.
 - Take every menu path and component menu from source: `[AddComponentMenu]` and
   `[MenuItem]` strings in the package or Unity, e.g.
   `Visual Scripting/Script Machine` and `Visual Scripting/Variables`. Take node
@@ -237,21 +337,33 @@ numbered step, exact menu paths, exact field names and values.
 - The Hybrid guide includes regenerating the node library so `Counter`, `Door`
   and `Message` appear in the search, using the exact menu found in source.
 
-Write `Docs/CoinDoor/count_typing.py`, which prints one line per version:
-`<version>: <n> characters typed`. The count is the sum of the non-whitespace
-characters in every ``Type: `...` `` string in that guide; for V1 it also counts
-the non-whitespace characters of `CoinCollector.cs`, without comment lines.
-Autocomplete is ignored, so these are upper bounds; the doc says so.
+Write `Docs/CoinDoor/count_demo.py`. It prints six lines, in this order:
+
+- four lines of `<guide file>: <n> characters typed`. `n` is the sum of the
+  non-whitespace characters in every ``Type: `...` `` string in that guide. For
+  `1_CSharp.md` it adds the non-whitespace characters of `CoinCollector.cs`,
+  after dropping: lines that are blank or only `{`/`}`; `using` lines; the
+  `public class` line; `[Tooltip(...)]` lines; comment lines (`//` lines and
+  everything inside `/* */`); and any trailing `// ...` comment on a code line.
+  Those are the lines Unity's new-script template already holds, or lines a
+  student would skip.
+- two lines of `<graph asset name>: <n> nodes`, counted by the node-count rule
+  under "Graph units", from the asset's serialized JSON. Expected:
+  `CoinCollectorGraph: 22 nodes` and `CoinRules: 17 nodes`.
+
+Autocomplete is ignored, so the typing numbers are upper bounds, and
+`COMPARISON.md` says so.
 
 Write `Docs/CoinDoor/COMPARISON.md`: one table with a row per version and these
-columns: things the student makes, steps in the guide, characters typed (from
-the script), graph nodes (counted from the asset), where the "3 coins?" condition
+columns: things the student makes, teacher-provided scripts, steps in the
+guide, characters typed (from `count_demo.py`), graph nodes (from
+`count_demo.py`), where the "3 coins?" condition
 lives, and what the student can see versus what is hidden in a block. Under the
 table, add one short paragraph per version: where a beginner is likely to get
 stuck, in plain words.
 
-Done when: `python3 Docs/CoinDoor/count_typing.py` prints 4 lines; every
-number in `COMPARISON.md` matches that output or the asset counts; and the step
+Done when: `python3 Docs/CoinDoor/count_demo.py` prints 6 lines, and the two
+node lines read 22 and 17; every number in `COMPARISON.md` matches that output; and the step
 counts equal `grep -c '^[0-9]*\. ' <guide>`. Commit 5.
 
 ### S7. Push and PR
@@ -273,8 +385,12 @@ run from the repo root. Run long gates in the background (they take minutes).
 
 - **G1 compile:** `$U -batchmode -nographics -quit -projectPath . -logFile /tmp/coindoor-compile.log`
   must exit 0, and `grep -c 'error CS' /tmp/coindoor-compile.log` must print `0`.
-- **G2 blocks:** for each of `Counter Door Message TouchEvent CoinCollector`,
-  the `[Tooltip` count equals the public-field count, and
+- **G2 blocks:** for each file in `Assets/Scripts/CoinDoor/`,
+  `grep -c '\[Tooltip' <file>` and
+  `grep -cE '^\s*public [A-Za-z0-9_<>.]+ [A-Za-z0-9_]+\s*(=.*)?;\s*$' <file>`
+  both print the expected count from the blocks table (each `[Tooltip]` sits on
+  its own line above its field, so the field regex sees the field line): `CoinCollector` 4,
+  `Counter` 5, `Door` 1, `Message` 0, `TouchEvent` 2. Also
   `grep -cE '^\s*(public |private |protected )?static ' Assets/Scripts/CoinDoor/*.cs`
   prints 0 for every file (a declaration check, so a header comment saying
   "static" does not trip it).
@@ -288,17 +404,29 @@ run from the repo root. Run long gates in the background (they take minutes).
   (no `-quit`). Read the counts with
   `grep -o '<test-run [^>]*' /tmp/coindoor-tests.xml | grep -o ' \(total\|passed\|failed\)="[0-9]*"'`.
   The 7 tests:
-  - `Playthrough` ×4 (`[TestCase]` per version scene, as `[UnityTest]` with
-    `EnterPlayMode`). At the start, Label reads `Coins: 0 / 3` and the door
-    blocks. For i = 1..3, teleport `Player` with `Rigidbody2D.position` onto
-    `Coin<i>` and wait 2 fixed updates and 1 frame; then `Coin<i>` is gone,
-    Label reads `Coins: <i> / 3`, and the door blocks only while i < 3. Then
-    teleport onto `Exit`, and Label reads `You win!`.
-  - `BaseSceneHasNoRules` ×1: the same teleports in `CoinDoor0_Base`. All 3
-    coins are still there, the Label still reads `Coins: 0 / 3`, and the door
+  - `Playthrough` ×4:
+    `[UnityTest] public IEnumerator Playthrough([ValueSource(nameof(VersionScenes))] string scene)`.
+    The Test Framework does not support `[TestCase]` on a `[UnityTest]`. Open the
+    scene, then `yield return new EnterPlayMode()`. At the start, Label reads
+    `Coins: 0 / 3` and the door blocks. For i = 1..3, teleport `Player` with
+    `Rigidbody2D.position` onto `Coin<i>`, then **wait for physics**. Then
+    `GameObject.Find("Coin<i>") == null` (true whether the coin was destroyed or
+    deactivated), Label reads `Coins: <i> / 3`, and the door blocks only while
+    i < 3. Teleport onto `Exit`, wait for physics, and Label reads `You win!`.
+    Finish with `yield return new ExitPlayMode()`.
+  - **Wait for physics** (one helper used everywhere). In an EditMode
+    `[UnityTest]`, yielding `WaitForFixedUpdate` is a single editor tick, not a
+    physics step. Instead, record `Time.fixedTime`, then `yield return null`
+    until `Time.fixedTime` has advanced by at least `2 * Time.fixedDeltaTime`,
+    then one more `yield return null`. Give up after 5 seconds of
+    `Time.realtimeSinceStartupAsDouble` and fail with `physics did not step`.
+  - `BaseSceneHasNoRules` ×1 (`[UnityTest]`): the same teleports and waits in
+    `CoinDoor0_Base`. All 3 coins are still found by `GameObject.Find`, the Label still reads `Coins: 0 / 3`, and the door
     still blocks.
-  - `GraphNodesDoNotOverlap` ×2 (one `[TestCase]` per graph asset): there is
-    no pair of units with |Δx| < 240 and |Δy| < 120.
+  - `GraphShape` ×2 (`[Test]` with one `[TestCase(path, units)]` per graph:
+    `CoinCollectorGraph` 22, `CoinRules` 17). Load the `ScriptGraphAsset` with
+    `AssetDatabase`, then check that `graph.units.Count` equals `units` and
+    that no pair of units has |Δx| < 240 and |Δy| < 120.
 - **G5 untouched:** `git diff --stat main -- Assets/Scripts/Portal Assets/Scenes/Demos/*.unity Assets/Scenes/Demos/Dungeon Assets/Scenes/Demos/Prefabs Packages`
   prints nothing.
 
@@ -307,8 +435,10 @@ run from the repo root. Run long gates in the background (they take minutes).
 The work stays inside: `Assets/Scripts/CoinDoor/`,
 `Assets/Editor/CoinDoorDemoBuilder.cs`, `Assets/Editor/Tests/CoinDoor/`,
 `Assets/Scenes/Demos/CoinDoor/`, `Assets/TextMesh Pro/` (the import),
-`ProjectSettings/TagManager.asset` (two tags), and `Docs/CoinDoor/`. Each new
-folder is committed with its `.meta`.
+`ProjectSettings/TagManager.asset` (two tags), `Docs/CoinDoor/`, and any file
+Visual Scripting writes for itself (`ProjectSettings/VisualScriptingSettings.asset`,
+and files under `Assets/Unity.VisualScripting.Generated/` that are not
+gitignored). Each new folder is committed with its `.meta`.
 
 The Classroom Tools linter leaves anything under a folder named `Editor` alone,
 and sends `.cs` files that use `UnityEditor` to `Assets/Editor`. That is why the
@@ -356,19 +486,26 @@ Use Conventional Commits, with no Co-Authored-By line:
 | `Assets/Scenes/Demos/CoinDoor/CoinDoor{0_Base,1_CSharp,2_ScriptGraph,3_Hybrid,4_UnityEvents}.unity` | new, made by the builder |
 | `Assets/Scenes/Demos/CoinDoor/Graphs/{CoinCollectorGraph,CoinRules}.asset` | new, made by the builder |
 | `ProjectSettings/TagManager.asset` | adds tags `Coin` and `Exit` |
-| `Docs/CoinDoor/{1_CSharp,2_ScriptGraph,3_Hybrid,4_UnityEvents,COMPARISON}.md`, `count_typing.py` | new |
+| `ProjectSettings/VisualScriptingSettings.asset`, non-ignored `Assets/Unity.VisualScripting.Generated/**` | new if Visual Scripting creates them; commit 3; named in the PR |
+| `Docs/CoinDoor/{1_CSharp,2_ScriptGraph,3_Hybrid,4_UnityEvents,COMPARISON}.md`, `count_demo.py` | new |
 
 ## Verification
 
 1. G1 exit 0, with `0` lines of `error CS`.
-2. G3 three runs: `made` 5, then 4, then 0; the third run leaves
-   `git status --short` unchanged.
+2. G3: from the reset state `made` 5 (S4); then, without a reset, `made` 4 and
+   then `made` 0 (S5). The third run leaves `git status --short` unchanged.
 3. G4 red at the start (`passed="0" failed="7"`), then `3/4` after S4, then
    `passed="7" failed="0"`.
 4. G2 tooltip counts match and the static counts are 0; G5 is empty.
-5. `python3 Docs/CoinDoor/count_typing.py` prints 4 lines, and they match
-   `COMPARISON.md`.
+5. `python3 Docs/CoinDoor/count_demo.py` prints 6 lines, the node lines read
+   22 and 17, and every line matches `COMPARISON.md`.
 6. `git ls-files Assets/_Recovery` prints nothing.
+7. After the done-line check (reset, then rebuild),
+   `git restore --source=HEAD --staged --worktree -- Assets/Scenes/Demos/CoinDoor Assets/Scenes/Demos/CoinDoor.meta ProjectSettings/TagManager.asset`
+   puts the committed files back, and `git status --short` prints only
+   `?? Assets/_Recovery/`. A rebuilt scene can differ from the
+   committed one in its object IDs only, so the rebuilt files are never
+   committed.
 
 ## Appendix: why this shape
 
@@ -411,6 +548,17 @@ All run on 2026-12-06 in `~/dev/unity/Ogden_Unity_Scratch`.
 | Branch start | S1 | `git rev-parse --short HEAD; git status --short` | `ff267be`; `?? Assets/_Recovery/` |
 | Editor closed at plan time | S1 | `ps aux \| grep '[U]nity.app/Contents/MacOS/Unity'` | (empty) |
 | G3 counts | S4, S5 | arithmetic | S4: 2 tags + base + 1 graph + 1 scene = 5; S5: 3 scenes + 1 graph = 4; total 9 |
-| G4 counts | S4, S5 | arithmetic | 4 playthrough + 1 base + 2 layout = 7; after S4: base + V2 playthrough + V2 layout = 3 pass, 4 fail |
+| G4 counts | S4, S5 | arithmetic | 4 playthrough + 1 base + 2 graph-shape = 7; after S4: base + V2 playthrough + V2 graph-shape = 3 pass, 4 fail |
+| `[TestCase]` unsupported on `[UnityTest]` | G4 | reviewer round 1: `grep -n 'class UnityTestAttribute' Library/PackageCache/com.unity.test-framework@bd7f943e9647/UnityEngine.TestRunner/NUnitExtensions/Attributes/UnityTestAttribute.cs` | `62: public class UnityTestAttribute : CombiningStrategyAttribute` |
+| EditMode yields only special-case `IEditModeTestYieldInstruction`/`AsyncOperation` | G4 wait | reviewer round 1: `sed -n 100,160p .../UnityEditor.TestRunner/TestRunner/EditorEnumeratorTestWorkItem.cs` | other yields are one tick |
+| `GraphSource.Macro` is the Inspector's "Graph" | versions table | reviewer round 1: `grep -n InspectorName .../VisualScripting.Core/Graphs/GraphSource.cs` | `9: [InspectorName("Graph")]` on `Macro` |
+| VS unit classes and port keys | Graph units | `grep -rln 'class GetVariable\b\|class SetVariable\b\|class GenericSum\|class Sequence\b' Runtime`; `grep -n 'public ValueOutput\|public ValueInput\|public ControlOutput\|public ControlInput\|public VariableKind' Variables/*.cs Control/If.cs Logic/BinaryComparisonUnit.cs Math/Sum.cs` | `GetVariable.value`; `SetVariable.assign/input/assigned/output`; `UnifiedVariableUnit.kind/name/object`; `If.enter/condition/ifTrue/ifFalse`; `a`/`b`; `Sum.sum`; `GenericSum` `[UnitTitle("Add")]` |
+| Add concatenates strings | Graph units V2 #13 | `grep -n string <AdditionHandler.cs>` | `142: if (leftOperand is string \|\| rightOperand is string)` / `144: return string.Concat(leftOperand, rightOperand);` |
+| Multi-input max | V2 #13 | `grep -n inputCount Runtime/VisualScripting.Flow/MultiInputUnit.cs` | `_inputCount = 2`; clamped to `minInputCount..10` |
+| Trigger output port | Graph units | `grep -rn 'ValueOutput collider' Events/Physics2D/*.cs` | `TriggerEvent2DUnit.cs:13: public ValueOutput collider` |
+| `GenericSum` inputs can't hold defaults | Graph units | reviewer round 2: `grep -n 'if (!SupportsDefaultValue(type))' Runtime/VisualScripting.Flow/Ports/ValueInput.cs`; `class GenericSum : Sum<object>` | `56`; object ports take no inline default |
+| Port keys `result`/`value`/`output`/`comparison`/`input` | Graph units | `grep -n 'ValueOutput(' GetMember.cs Literal.cs BinaryComparisonUnit.cs InvokeMember.cs`; `grep -n outputKey BinaryComparisonUnit.cs`; reviewer round 2 `SetMember.cs:78` | `value`, `output`, `comparison` (`:30`), `result` (`:118`), SetMember `input` |
+| Node counts | Graph units, S6, G4 | arithmetic over the unit tables | V2 22 rows (19 action/value units + 3 `Literal`); V3 rows 1–5 + 6–17 = 17 |
+| VS settings file location | Blast radius | reviewer round 1: `grep -ni 'VisualScriptingSettings.asset' .../Editor/VisualScripting.Core/Utilities/PluginPaths.cs` | `:64`, under ProjectSettings; not present yet |
 
-Done when: `CoinDoorDemoBuilder.Run` on a fresh checkout of the branch makes every scene and graph in the versions table and G4 prints `passed="7" failed="0"`   Eric verifies: play each CoinDoor scene (3 coins open the door, the flag shows You win!), open both graphs and check they read cleanly, and build the Hybrid version by hand from `Docs/CoinDoor/3_Hybrid.md`
+Done when: after the reset recipe, G3 prints `made` 9 and G4 prints `passed="7" failed="0"`   Eric verifies: play each CoinDoor scene (3 coins open the door, the flag shows You win!), open both graphs and check they read cleanly, and build the Hybrid version by hand from `Docs/CoinDoor/3_Hybrid.md`
