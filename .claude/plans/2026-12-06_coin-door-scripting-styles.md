@@ -6,6 +6,28 @@ loops:
 
 # Coin Door: one mechanic, scripted four ways
 
+## Build record
+
+Where the landed code differs from the steps below. The code on main wins.
+
+- `ProjectSettings/SceneTemplateSettings.json` is tracked in this repo, so G3's
+  "delete a stray" never applies; no run changed it.
+- S4 took two build-and-test cycles. In the first, the V2 Script Machine saved
+  `macro: null` (opening the copied scene unloaded the graph asset made earlier
+  in the same run), so V2 stayed red. The builder now reloads each graph from
+  its path before attaching it.
+- V4's no-argument listeners (`Counter.AddOne`, `Door.Open`) use
+  `UnityEventTools.AddVoidPersistentListener`, which saves the same mode the
+  Inspector does; `AddPersistentListener` saved them as "event defined".
+- The builder sets each Variables entry's type through Visual Scripting's
+  internal `TypeSerializer` (by reflection), so the Inspector shows the type
+  without first inspecting it.
+- Visual Scripting wrote no files of its own; nothing extra was committed.
+- The guides name value ports by position ("round output", "first round
+  input"), because Visual Scripting hides most value-port labels
+  (`[PortLabelHidden]`). They also say how to follow them inside this project
+  without overwriting the built scenes.
+
 ## Context
 
 Eric teaches game design in Unity. At least five students per class type at
