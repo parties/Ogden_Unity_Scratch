@@ -8,7 +8,9 @@
 #   STAGES="swap" bash Tools/minipacman-gates.sh   # sprite swap check (not in the default ladder)
 # swap: Thursday's Collector with the Player's sprite swapped to Winter/pellet.png
 # and the Ghost's to Winter/goal.png, saved in the scene. Expected 7/7; the scene
-# is put back afterwards.
+# is put back afterwards and checked against git (commit the scene first): it
+# prints "!! swap FAILED" if the scene, or anything else in the demo folder,
+# differs from before the run.
 # Logs, test XML and the s5 screenshots go to $MP_OUT (default $TMPDIR/minipacman).
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
@@ -60,12 +62,20 @@ for st in $STAGES; do case $st in
   swap)
     install 4-Thu
     SCN=Assets/Demos/MiniPacman/MiniPacman.unity
+    git diff --quiet -- "$SCN" || echo "!! swap: $SCN differs from git before the run; commit it first"
+    before=$(git status --porcelain -- Assets/Demos/MiniPacman)
     cp "$SCN" "$S/scene-before-swap.unity"
     MINIPACMAN_SWAP=1 MINIPACMAN_SHOTS="$S/swapshots" runtests swap
-    grep '^MiniPacmanTests: swapped' "$S/swap.log" || echo "   swap NOT done"
+    grep '^MiniPacmanTests: swapped' "$S/swap.log" || echo "!! swap FAILED: sprites NOT swapped"
     cp "$S/scene-before-swap.unity" "$SCN"
-    cmp -s "$S/scene-before-swap.unity" "$SCN" && echo "   scene put back"
     install none
+    after=$(git status --porcelain -- Assets/Demos/MiniPacman)
+    if git diff --quiet -- "$SCN" && [ "$before" = "$after" ]; then
+      echo "   scene put back: matches git, nothing else in the demo folder changed"
+    else
+      echo "!! swap FAILED: put-back check. git status before, then after:"
+      echo "${before:-   (clean)}"; echo "${after:-   (clean)}"
+    fi
     ;;
   export)
     install none

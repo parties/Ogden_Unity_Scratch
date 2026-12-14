@@ -51,6 +51,7 @@ Errors students will likely hit:
 | `; expected` | The line before is missing its `;` at the end (`Destroy(other.gameObject);`). |
 | `Can't add script component 'Collector' because the script class cannot be found` | Fix every red error first, then check the file name and the class name are both exactly `Collector`. |
 | The penguin bumps into a present and stops, nothing happens | The pellet's **Is Trigger** box is unchecked: Pellet > Circle Collider 2D > tick Is Trigger (or re-import the starter). |
+| The penguin walks halfway into the blue gift and stops | Normal: the gift is the door, and only a thin bar in its middle is solid. It goes away on Wednesday. |
 | The penguin goes over presents, nothing happens, no red error | The tag is misspelled: it must be `"Pellet"`, capital P, inside quotes. Or Collector is not on the Player (Add Component again). |
 
 ## Tue 12-15: Count!
@@ -135,10 +136,10 @@ Errors students will likely hit:
 
 | Day | Characters typed | Typing min, 5 wpm | Typing min, 15 wpm | Whole build-along min, 5 wpm |
 |---|---|---|---|---|
-| Mon 12-14: Eat it | 133 | 5.3 | 1.8 | 18.1 |
-| Tue 12-15: Count it | 47 | 1.9 | 0.6 | 3.9 |
-| Wed 12-16: Open it | 87 | 3.5 | 1.2 | 6.2 |
-| Thu 12-17: Win it, lose it | 213 | 8.5 | 2.8 | 12.0 |
+| Mon 12-14: Eat! | 133 | 5.3 | 1.8 | 18.1 |
+| Tue 12-15: Count! | 47 | 1.9 | 0.6 | 3.9 |
+| Wed 12-16: Open! | 87 | 3.5 | 1.2 | 6.2 |
+| Thu 12-17: Win! / Lose! | 213 | 8.5 | 2.8 | 12.0 |
 
 The finished code for each day is in `Assets/Demos/MiniPacman/Recipes~/` (Unity skips folders ending in `~`, so the four copies never compile against each other). Screenshots of each day's finished state are in `docs/mini-pacman/`.
 
@@ -147,7 +148,8 @@ The finished code for each day is in `Assets/Demos/MiniPacman/Recipes~/` (Unity 
 Each one is an Inspector change or one drag, no code:
 
 - Speed: Player > Top Down Mover > Move Speed (try 6). Ghost > Maze Ghost > Speed (try 4).
-- Colors: click any object > Sprite Renderer > Color. Walls: Walls > Tilemap > Color.
+- Pictures: click any object > Sprite Renderer > Sprite, pick any picture in `Winter`.
+- Tint: click any object > Sprite Renderer > Color. It tints the picture (white = no tint), so light colours work best. Walls: Walls > Tilemap > Color.
 - More pellets: click a pellet, Ctrl+D, drag the copy to an empty square. Or drag `Prefabs/Pellet` into the Pellets object.
 - A second ghost: drag `Prefabs/Ghost` from the Project window onto an open square.
 - A smarter ghost: Ghost > Maze Ghost > Chase Chance 0.5, or 1 with Look Ahead 4.

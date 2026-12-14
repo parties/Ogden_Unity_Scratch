@@ -79,6 +79,25 @@ public class MiniPacmanTests
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         var all = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Select(t => t.gameObject).ToList();
 
+        // Every Winter picture, the two unused extras too, fills exactly one maze
+        // square when a student swaps it in: 64 PPU, Full Rect, smooth, Clamp.
+        var pictures = Directory.GetFiles(WinterFolder, "*.png").Select(p => p.Replace('\\', '/')).OrderBy(p => p).ToList();
+        Assert.AreEqual(9, pictures.Count, "pictures in " + WinterFolder);
+        foreach (var path in pictures)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            Assert.AreEqual(64f, importer.spritePixelsPerUnit, path + " Pixels Per Unit");
+            Assert.AreEqual(FilterMode.Bilinear, importer.filterMode, path + " filter");
+            Assert.AreEqual(TextureWrapMode.Clamp, importer.wrapMode, path + " wrap mode");
+            Assert.AreEqual(SpriteMeshType.FullRect, settings.spriteMeshType, path + " mesh type");
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            Assert.IsNotNull(sprite, path + " is not a sprite");
+            Assert.AreEqual(1f, sprite.bounds.size.x, 0.001f, path + " is not one square wide");
+            Assert.AreEqual(1f, sprite.bounds.size.y, 0.001f, path + " is not one square tall");
+        }
+
         foreach (string tag in new[] { "Pellet", "Goal", "Ghost" })
             Assert.Contains(tag, UnityEditorInternal.InternalEditorUtility.tags, "tag missing from Tags and Layers");
 

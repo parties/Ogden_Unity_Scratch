@@ -184,8 +184,10 @@ public static class MiniPacmanBuilder
 
     // ---------- sprites ----------
 
-    // Sprite Single, centre pivot, smooth (Bilinear) edges, no compression. The
-    // winter art is flat vector-style art, not pixel art, so Bilinear, not Point.
+    // Sprite Single, centre pivot, smooth (Bilinear) edges, Clamp wrap, no
+    // compression. The winter art is flat vector-style art, not pixel art, so
+    // Bilinear, not Point. Clamp, so a full-square tile never blends in pixels
+    // from its opposite edge (thin lines between floor or wall tiles).
     // The .meta files then hold Pixels Per Unit, so Classroom Tools' pixel-art
     // fixer leaves them alone in a student's project.
     static void SetSpriteImports()
@@ -205,6 +207,7 @@ public static class MiniPacmanBuilder
                 && importer.spriteImportMode == SpriteImportMode.Single
                 && Mathf.Approximately(importer.spritePixelsPerUnit, ppu)
                 && importer.filterMode == FilterMode.Bilinear
+                && importer.wrapMode == TextureWrapMode.Clamp
                 && importer.textureCompression == TextureImporterCompression.Uncompressed
                 && !importer.mipmapEnabled
                 && settings.spriteAlignment == (int)SpriteAlignment.Center
@@ -218,6 +221,7 @@ public static class MiniPacmanBuilder
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.spritePixelsPerUnit = ppu;
             importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.mipmapEnabled = false;
             importer.ReadTextureSettings(settings);
