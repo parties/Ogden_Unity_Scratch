@@ -8,9 +8,10 @@ One script, `Collector`, on the Player. One rule a day. Eric shows each step on 
 
 ## Before Monday (Eric)
 
-1. Put `MiniPacman-starter.unitypackage` on Game Files (see the PR body: Portal delivery).
-2. Students download it from Game Files, then in Unity: **Assets > Import Package > Custom Package...**, pick the file, **Import** (or double-click the file with the project open). It lands in `Assets/Demos/MiniPacman/` plus `Assets/Scripts/Portal/TopDownMover.cs` and `MazeGhost.cs`.
-3. **Duplicate scripts.** A project that already has its own `TopDownMover.cs` or `MazeGhost.cs` gets two copies and the red error `already contains a definition for 'TopDownMover'`. Unticking them in the Import window doesn't help: the starter scene points at the package's copies, so the Player and Ghost would show "Missing script". So: import into a new project (Unity Hub > **New project** > **Universal 2D**, editor 6000.3.23f1, then import ClassroomTools.unitypackage too, so End Day logs Collector), or into an own project only if a Project window search for `TopDownMover` and for `MazeGhost` finds nothing. [CHECK] which one Eric wants.
+1. Merge the curriculum-2026 Game Files PR and `git pull` on the server (the PR lists the steps). **Mini Pacman starter** then shows in EduDash > Game Files.
+2. Every student makes a NEW Universal 2D project named `MiniPacman`. Their own game stays untouched until January.
+3. The starter holds the game in `Assets/Demos/MiniPacman/`, `Assets/Scripts/Portal/TopDownMover.cs` and `MazeGhost.cs`, and Classroom Tools 4.5.0 (`Assets/Editor/ClassroomTools/`, the released files with the same GUIDs). So students import one file. Importing `ClassroomTools.unitypackage` on top later is safe: it writes over the same files.
+4. Don't import the starter into an own game: a project with its own `TopDownMover.cs` or `MazeGhost.cs` gets the red error `already contains a definition for 'TopDownMover'`.
 
 ## Mon 12-14: Eat it
 
@@ -18,19 +19,27 @@ Rule: *When the player touches something, if it's a pellet, then it's gone.*
 
 | # | Step | Characters | Min, 5 wpm | Min, 15 wpm |
 |---|---|---|---|---|
-| 1 | Project window: open `Assets/Demos/MiniPacman/`, double-click **MiniPacman**. Press Play: WASD or the arrow keys move Pacman; the pellets stay. Press Play again to stop. | 0 | 1.0 | 0.5 |
-| 2 | Project window: click the **Scripts** folder (in `Assets`). Right-click in it > **Create > Scripting > MonoBehaviour Script**. Type the name `Collector` and press Enter (10 characters). Spell it exactly, capital C. | 0 | 1.0 | 0.5 |
-| 3 | Double-click **Collector** to open it in VS Code. | 0 | 0.5 | 0.2 |
-| 4 | **Delete the empty Start and Update.** Select from the line `// Start is called once...` down to the `}` that closes `Update`, and press Delete. Keep `using UnityEngine;`, the `public class Collector : MonoBehaviour` line and its `{` `}`. (Wednesday adds a new Update; two Updates is the red error CS0111.) | 0 | 1.0 | 0.5 |
-| 5 | Type (W1) at **inside the class braces, where Start was**:<br>`void OnTriggerEnter2D(Collider2D other)`<br>`{`<br>`}`<br>When the player touches something. | 44 | 1.8 | 0.6 |
-| 6 | Type (I1) at **inside OnTriggerEnter2D's braces**:<br>`if (other.gameObject.tag == "Pellet")`<br>`{`<br>`}`<br>If it is a pellet. "Pellet" with a capital P, in quotes. | 42 | 1.7 | 0.6 |
-| 7 | Type (T1) at **E**:<br>`Destroy(other.gameObject);`<br>Then it's gone. | 27 | 1.1 | 0.4 |
-| 8 | Ctrl+S to save. Click back into Unity and wait for the spinner (bottom right) to stop. Red text in the Console? See the error table. | 0 | 0.5 | 0.2 |
-| 9 | Hierarchy: click **Player**. Inspector: **Add Component**, type `Coll`, click **Collector**. | 0 | 0.8 | 0.5 |
-| 10 | Press **Play**. Drive into pellets: they disappear. Press Play again to stop. Sticky note up. | 0 | 1.0 | 0.8 |
-| | **Typed total** | **113** | **4.5** | **1.5** |
-| | Editor steps | 0 | 5.8 | 3.2 |
-| | **Day total** | | **10.3** | **4.8** |
+| 1 | Unity Hub > **New project** > **Universal 2D**. Name: `MiniPacman`. **Create**. | 0 | 3.0 | 2.0 |
+| 2 | EduDash > **Game Files** > download **Mini Pacman starter**. Double-click it (project open) > **Import**. | 0 | 1.5 | 1.0 |
+| 3 | Unity asks to set up: **OK**. Asks to restart: **Restart**. | 0 | 1.0 | 0.8 |
+| 4 | **Tools > Classroom > Start Day** (it may open by itself). Asks for a code: EduDash > **My Progress** > **Connect Unity** > **Copy**. Paste. Type your goal. **Save my goal**. | about 20 (the goal) | 2.3 | 1.1 |
+| 5 | Project window: open `Assets/Demos/MiniPacman/`, double-click **MiniPacman**. Press Play: WASD or the arrow keys move Pacman; the pellets stay. Press Play again to stop. | 0 | 1.0 | 0.5 |
+| 6 | Project window: click the **Scripts** folder (in `Assets`). Right-click in it > **Create > Scripting > MonoBehaviour Script**. Type the name `Collector` and press Enter (10 characters). Spell it exactly, capital C. | 0 | 1.0 | 0.5 |
+| 7 | Double-click **Collector** to open it in VS Code. | 0 | 0.5 | 0.2 |
+| 8 | **Delete the empty Start and Update.** Select from the line `// Start is called once...` down to the `}` that closes `Update`, and press Delete. Keep `using UnityEngine;`, the `public class Collector : MonoBehaviour` line and its `{` `}`. (Wednesday adds a new Update; two Updates is the red error CS0111.) | 0 | 1.0 | 0.5 |
+| 9 | Type (W1) at **inside the class braces, where Start was**:<br>`void OnTriggerEnter2D(Collider2D other)`<br>`{`<br>`}`<br>When the player touches something. | 44 | 1.8 | 0.6 |
+| 10 | Type (I1) at **inside OnTriggerEnter2D's braces**:<br>`if (other.gameObject.tag == "Pellet")`<br>`{`<br>`}`<br>If it is a pellet. "Pellet" with a capital P, in quotes. | 42 | 1.7 | 0.6 |
+| 11 | Type (T1) at **E**:<br>`Destroy(other.gameObject);`<br>Then it's gone. | 27 | 1.1 | 0.4 |
+| 12 | Ctrl+S to save. Click back into Unity and wait for the spinner (bottom right) to stop. Red text in the Console? See the error table. | 0 | 0.5 | 0.2 |
+| 13 | Hierarchy: click **Player**. Inspector: **Add Component**, type `Coll`, click **Collector**. | 0 | 0.8 | 0.5 |
+| 14 | Press **Play**. Drive into pellets: they disappear. Press Play again to stop. Sticky note up. | 0 | 1.0 | 0.8 |
+| | **Typed total** (code plus the goal) | **133** | **5.3** | **1.8** |
+| | Editor steps | 0 | 12.8 | 7.8 |
+| | **Day total** | | **18.1** | **9.6** |
+
+Steps 1 to 4 are new-project setup, about 7 minutes of Monday's 18 at 5 wpm; step 1 is mostly waiting for Unity to make the project. Monday is now the longest day.
+
+**If it goes wrong (steps 1 to 4):** the code box says the code is wrong: raise your hand; the teacher can reset it.
 
 Errors students will likely hit:
 
@@ -124,7 +133,7 @@ Errors students will likely hit:
 
 | Day | Characters typed | Typing min, 5 wpm | Typing min, 15 wpm | Whole build-along min, 5 wpm |
 |---|---|---|---|---|
-| Mon 12-14: Eat it | 113 | 4.5 | 1.5 | 10.3 |
+| Mon 12-14: Eat it | 133 | 5.3 | 1.8 | 18.1 |
 | Tue 12-15: Count it | 47 | 1.9 | 0.6 | 3.9 |
 | Wed 12-16: Open it | 87 | 3.5 | 1.2 | 6.2 |
 | Thu 12-17: Win it, lose it | 213 | 8.5 | 2.8 | 12.0 |

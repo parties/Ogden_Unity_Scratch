@@ -9,6 +9,8 @@
 //   -executeMethod MiniPacmanBuilder.Run
 // Menu: Mini Pacman > Export Starter Package, or
 //   -executeMethod MiniPacmanBuilder.Export
+// The package also carries Classroom Tools (Assets/Editor/ClassroomTools), so
+// students import one file into a new project.
 //
 // It makes only what is missing and never changes a thing that exists, so your
 // Inspector tuning survives. To rebuild a thing, delete it and run again.
@@ -39,13 +41,21 @@ public static class MiniPacmanBuilder
     const string NoFrictionPath = Folder + "/NoFriction.physicsMaterial2D";
     const string PackagePath = "Exports/MiniPacman-starter.unitypackage";
 
-    // Package contents: the game folder plus the two Portal scripts it uses.
-    // Recipes~ ends in ~, so Unity never imports it and it stays out of the package.
+    // Package contents: the game folder, the two Portal scripts it uses, and Classroom
+    // Tools, so students do one import. Recipes~ ends in ~, so Unity never imports it
+    // and it stays out of the package.
+    // Assets/Editor/ClassroomTools must be the released copy from curriculum-2026
+    // unity/templates/ClassroomTools.unitypackage, files and .meta files byte for byte.
+    // Same GUIDs means the Classroom Tools updater, or a later import of that package,
+    // writes over these files instead of adding a second copy.
+    // Assets/Editor/Autosave.cs stays out: ClassroomTools/Autosave.cs does the same job.
+    const string ClassroomToolsFolder = "Assets/Editor/ClassroomTools";
     static readonly string[] PackageAssets =
     {
         Folder,
         "Assets/Scripts/Portal/TopDownMover.cs",
         "Assets/Scripts/Portal/MazeGhost.cs",
+        ClassroomToolsFolder,
     };
 
     // The maze, top row first. # is a wall tile; every other square is open.
@@ -140,6 +150,10 @@ public static class MiniPacmanBuilder
         Directory.CreateDirectory(Path.GetDirectoryName(PackagePath));
         AssetDatabase.ExportPackage(PackageAssets, PackagePath, ExportPackageOptions.Recurse);
         Log("made", PackagePath);
+        // Shows which Classroom Tools went in: it should match the portal.json title.
+        var version = System.Text.RegularExpressions.Regex.Match(
+            File.ReadAllText(ClassroomToolsFolder + "/DayLog.cs"), "Version = \"([0-9.]+)\"");
+        Debug.Log("MiniPacmanBuilder: packed Classroom Tools " + version.Groups[1].Value);
     }
 
     // ---------- sprites ----------
