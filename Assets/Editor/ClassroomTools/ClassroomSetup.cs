@@ -126,6 +126,8 @@ namespace ClassroomTools
             // Runs once per editor session, not on every script compile or Play.
             if (Application.isBatchMode || DayLog.TeacherLogin || SessionState.GetBool(RanKey, false)) return;
             SessionState.SetBool(RanKey, true);
+            // A day queued while EduDash was down goes out on open, even if Start Day doesn't show today.
+            EditorApplication.delayCall += DayLog.SendOnOpen;
             EditorApplication.delayCall += RunInteractive;
         }
 

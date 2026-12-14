@@ -6,6 +6,9 @@ TagManager:
   tags:
   - Hazard
   - Enemy
+  - Pellet
+  - Goal
+  - Ghost
   layers:
   - Default
   - TransparentFX
