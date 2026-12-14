@@ -10,7 +10,7 @@ One script, `Collector`, on the Player. One rule a day. Eric shows each step on 
 
 1. Merge the curriculum-2026 Game Files PR and `git pull` on the server (the PR lists the steps). **Mini Pacman starter** then shows in EduDash > Game Files.
 2. Every student makes a NEW Universal 2D project named `MiniPacman`. Their own game stays untouched until January.
-3. The starter holds the game in `Assets/Demos/MiniPacman/`, `Assets/Scripts/Portal/TopDownMover.cs` and `MazeGhost.cs`, and Classroom Tools 4.5.0 (`Assets/Editor/ClassroomTools/`, the released files with the same GUIDs). So students import one file. Importing `ClassroomTools.unitypackage` on top later is safe: it writes over the same files.
+3. The starter holds the game in `Assets/Demos/MiniPacman/`, `Assets/Scripts/Portal/TopDownMover.cs` and `MazeGhost.cs`, and Classroom Tools 4.6.0 (`Assets/Editor/ClassroomTools/`, the released files with the same GUIDs). So students import one file. Importing `ClassroomTools.unitypackage` on top later is safe: it writes over the same files.
 4. Don't import the starter into an own game: a project with its own `TopDownMover.cs` or `MazeGhost.cs` gets the red error `already contains a definition for 'TopDownMover'`.
 
 ## Mon 12-14: Eat it
