@@ -9,6 +9,8 @@ TagManager:
   - Pellet
   - Goal
   - Ghost
+  - Coin
+  - Exit
   layers:
   - Default
   - TransparentFX
