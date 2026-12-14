@@ -148,7 +148,15 @@ public static class MiniPacmanBuilder
             }
         }
         Directory.CreateDirectory(Path.GetDirectoryName(PackagePath));
+        // Delete the old package first, so a failed export can't leave it looking new.
+        if (File.Exists(PackagePath)) File.Delete(PackagePath);
         AssetDatabase.ExportPackage(PackageAssets, PackagePath, ExportPackageOptions.Recurse);
+        if (!File.Exists(PackagePath) || new FileInfo(PackagePath).Length == 0)
+        {
+            Log("missing", PackagePath);
+            if (Application.isBatchMode) EditorApplication.Exit(1);
+            return;
+        }
         Log("made", PackagePath);
         // Shows which Classroom Tools went in: it should match the portal.json title.
         var version = System.Text.RegularExpressions.Regex.Match(
@@ -308,7 +316,9 @@ public static class MiniPacmanBuilder
         var area = go.AddComponent<CircleCollider2D>();
         area.isTrigger = true;
         area.radius = 0.4f;
-        // MazeGhost adds a Kinematic Rigidbody 2D. Walls is left empty here: a prefab
+        // MazeGhost's RequireComponent adds the Rigidbody 2D (saved as Dynamic), and
+        // MazeGhost.Awake makes it Kinematic with gravity 0 on every Play; the
+        // StarterPlaysWithNoRules test checks that. Walls is left empty here: a prefab
         // can't hold a scene object, and empty means the first Tilemap Collider 2D.
         var mazeGhost = go.AddComponent<MazeGhost>();
         mazeGhost.speed = 2.5f;

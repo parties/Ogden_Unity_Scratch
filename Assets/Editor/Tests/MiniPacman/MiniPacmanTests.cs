@@ -34,6 +34,9 @@ public class MiniPacmanTests
     [OneTimeSetUp]
     public void DomainReloadOff()
     {
+        // The tests open the starter scene in Single mode: offer to save open edits first.
+        if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            Assert.Ignore("Mini Pacman tests skipped: save or discard your scene edits first.");
         // As in the project settings: statics survive Play, scene objects don't.
         if (!EditorSettings.enterPlayModeOptionsEnabled) EditorSettings.enterPlayModeOptionsEnabled = true;
         if (EditorSettings.enterPlayModeOptions != EnterPlayModeOptions.DisableDomainReload)
@@ -95,8 +98,23 @@ public class MiniPacmanTests
     {
         EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         yield return new EnterPlayMode();
-        FreezeGhost();
         Snap("0-starter");
+
+        // The ghost walks the maze by itself for a second: MazeGhost makes its body
+        // Kinematic with no gravity (the prefab saves it Dynamic), so it neither
+        // falls nor walks into a wall.
+        var ghost = Find("Ghost");
+        var ghostBody = ghost.GetComponent<Rigidbody2D>();
+        var map = Find("Walls").GetComponent<Tilemap>();
+        Vector2 ghostStart = ghostBody.position;
+        yield return WaitForPhysics(1f);
+        Assert.AreEqual(RigidbodyType2D.Kinematic, ghostBody.bodyType, "the Ghost's Rigidbody 2D is not Kinematic in Play");
+        Assert.AreEqual(0f, ghostBody.gravityScale, "the Ghost has gravity in Play");
+        Assert.Greater(Vector2.Distance(ghostStart, ghostBody.position), 0.5f, "the Ghost did not walk");
+        var ghostSquare = map.WorldToCell(ghostBody.position);
+        Assert.IsTrue(map.cellBounds.Contains(ghostSquare), "the Ghost left the maze, now at " + ghostSquare);
+        Assert.IsFalse(map.HasTile(ghostSquare), "the Ghost is inside a wall at " + ghostSquare);
+        FreezeGhost();
 
         // The wall left of the start square stops the Player. TopDownMover is
         // switched off so the push isn't overwritten by "no key pressed".
@@ -159,16 +177,34 @@ public class MiniPacmanTests
         Assert.AreEqual(0, (int)pellets.GetValue(collector), "pellets at the start");
 
         var body = Find("Player").GetComponent<Rigidbody2D>();
+        var startSquare = body.position; // open, no pellet
         for (int i = 1; i <= 3; i++)
         {
             body.position = Find("Pellet" + i).transform.position;
             yield return WaitForPhysics();
             Assert.AreEqual(i, (int)pellets.GetValue(collector), "pellets after eating " + i);
         }
-        // Touching the same spot again (pellet already gone) adds nothing.
+        // Walk off and back onto the spot (pellet already gone): nothing to count.
+        var spot = body.position;
+        body.position = startSquare;
+        yield return WaitForPhysics();
+        body.position = spot;
         yield return WaitForPhysics();
         Assert.AreEqual(3, (int)pellets.GetValue(collector), "pellets went up with no new pellet");
         Snap("2-tue-count-it");
+
+        // Touching things that aren't pellets counts nothing (the If checks the tag).
+        // From Thursday on, the Goal ends the game and removes the Player, so the
+        // Ghost is only touched while the Player is still there.
+        body.position = Find("Goal").transform.position;
+        yield return WaitForPhysics();
+        Assert.AreEqual(3, (int)pellets.GetValue(collector), "touching the Goal counted as a pellet");
+        if (GameObject.Find("Player") != null)
+        {
+            body.position = Find("Ghost").transform.position;
+            yield return WaitForPhysics();
+            Assert.AreEqual(3, (int)pellets.GetValue(collector), "touching the Ghost counted as a pellet");
+        }
 
         yield return new ExitPlayMode();
     }
@@ -300,11 +336,13 @@ public class MiniPacmanTests
 
     // In an EditMode [UnityTest], yielding WaitForFixedUpdate is one editor
     // tick, not a physics step, so poll the fixed clock instead.
-    static IEnumerator WaitForPhysics()
+    // With seconds, waits that much game time instead of two physics steps.
+    static IEnumerator WaitForPhysics(float seconds = 0f)
     {
         float start = Time.fixedTime;
-        double giveUp = Time.realtimeSinceStartupAsDouble + 5.0;
-        while (Time.fixedTime - start < 2f * Time.fixedDeltaTime - 0.0001f)
+        float wait = seconds > 0f ? seconds : 2f * Time.fixedDeltaTime;
+        double giveUp = Time.realtimeSinceStartupAsDouble + 5.0 + seconds;
+        while (Time.fixedTime - start < wait - 0.0001f)
         {
             if (Time.realtimeSinceStartupAsDouble > giveUp) Assert.Fail("physics did not step");
             yield return null;
