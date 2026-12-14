@@ -22,7 +22,7 @@ Rule: *When the player touches something, if it's a pellet, then it's gone.*
 | 1 | Unity Hub > **New project** > **Universal 2D**. Name: `MiniPacman`. **Create**. | 0 | 3.0 | 2.0 |
 | 2 | EduDash > **Game Files** > download **Mini Pacman starter**. Double-click it (project open) > **Import**. | 0 | 1.5 | 1.0 |
 | 3 | Unity asks to set up: **OK**. Asks to restart: **Restart**. | 0 | 1.0 | 0.8 |
-| 4 | **Tools > Classroom > Start Day** (it may open by itself). Asks for a code: EduDash > **My Progress** > **Connect Unity** > **Copy**. Paste. Type your goal. **Save my goal**. | about 20 (the goal) | 2.3 | 1.1 |
+| 4 | **Tools > Classroom > Start Day** (it may open by itself). If it asks for a code: EduDash > **My Progress** > **Connect Unity** > **Copy**. Paste. Type your goal. **Save my goal**. | about 20 (the goal) | 2.3 | 1.1 |
 | 5 | Project window: open `Assets/Demos/MiniPacman/`, double-click **MiniPacman**. Press Play: WASD or the arrow keys move Pacman; the pellets stay. Press Play again to stop. | 0 | 1.0 | 0.5 |
 | 6 | Project window: click the **Scripts** folder (in `Assets`). Right-click in it > **Create > Scripting > MonoBehaviour Script**. Type the name `Collector` and press Enter (10 characters). Spell it exactly, capital C. | 0 | 1.0 | 0.5 |
 | 7 | Double-click **Collector** to open it in VS Code. | 0 | 0.5 | 0.2 |

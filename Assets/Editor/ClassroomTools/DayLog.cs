@@ -27,7 +27,7 @@ namespace ClassroomTools
     {
         // Bump with every package rebuild, and the portal.json title with it. Major: a student
         // has to do something new. Minor: a new feature they don't have to act on. Patch: a fix.
-        public const string Version = "4.5.0";
+        public const string Version = "4.6.0";
 
         public const int MinLength = 10;
         public const int QuitWindowMinutes = 10;
@@ -634,6 +634,21 @@ namespace ClassroomTools
         static string CodePath => SettingsPath("ClassroomTools-code.txt");
         static string PendingPath => SettingsPath("ClassroomTools-pending.txt");
 
+        // The code is also kept once per Windows login (%LOCALAPPDATA%\ClassroomTools\code.txt), so a
+        // new project on this login sends with nothing pasted. The selftest points this at its own file;
+        // null means only the project's file is used.
+        public static string LoginCodePath = LoginCodeDefault();
+
+        public static string LoginCodeDefault()
+        {
+            try
+            {
+                string folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                return folder.Length > 0 ? Path.Combine(folder, "ClassroomTools", "code.txt") : null;
+            }
+            catch (Exception) { return null; }
+        }
+
         static readonly Regex CodeShape = new Regex(@"^[A-Za-z0-9_-]{32}\z");
 
         public static bool IsCodeShaped(string code)
@@ -642,25 +657,41 @@ namespace ClassroomTools
             catch (Exception) { return false; }
         }
 
+        // The login's code first, so an old project uses the newest code. A login file that
+        // isn't a whole code is skipped, so a bad file never hides the project's code.
         public static string Code()
+        {
+            string login = ReadCode(LoginCodePath);
+            return IsCodeShaped(login) ? login : ReadCode(CodePath);
+        }
+
+        static string ReadCode(string path)
         {
             try
             {
-                if (!File.Exists(CodePath)) return null;
-                string code = File.ReadAllText(CodePath).Trim();
+                if (path == null || !File.Exists(path)) return null;
+                string code = File.ReadAllText(path).Trim();
                 return code.Length > 0 ? code : null;
             }
             catch (Exception) { return null; }
         }
 
+        // Writes (or, for null, deletes) both files. A 401 deletes both, so a reset code can't
+        // stay in the login file and keep Start Day from asking for the new one.
         public static void SaveCode(string code)
+        {
+            SaveCode(CodePath, code);
+            if (LoginCodePath != null) SaveCode(LoginCodePath, code);
+        }
+
+        static void SaveCode(string path, string code)
         {
             try
             {
-                if (code != null) WriteSetting(CodePath, code);
-                else if (File.Exists(CodePath)) File.Delete(CodePath);
+                if (code != null) WriteSetting(path, code);
+                else if (File.Exists(path)) File.Delete(path);
             }
-            catch (Exception e) { CantSave(CodePath, e); }
+            catch (Exception e) { CantSave(path, e); }
         }
 
         public static List<string> Pending()
@@ -762,7 +793,7 @@ namespace ClassroomTools
                 else if (status == 401)
                 {
                     SaveCode(null);
-                    Debug.LogWarning("[Classroom Tools] EduDash doesn't know this project's Unity code any more. The next Start Day asks for a new one, or use Tools > Classroom > Connect to EduDash.");
+                    Debug.LogWarning("[Classroom Tools] EduDash doesn't know your Unity code any more. The next Start Day asks for a new one, or use Tools > Classroom > Connect to EduDash.");
                 }
                 else Unreachable(date, status, error);
                 return status;
@@ -954,7 +985,7 @@ namespace ClassroomTools
                 EditorApplication.delayCall += () =>
                 {
                     DayLog.SendPending();
-                    EditorUtility.DisplayDialog("Connect to EduDash", "Your Unity code is saved in this project.", "OK");
+                    EditorUtility.DisplayDialog("Connect to EduDash", "Your Unity code is saved. Your other projects on this computer use it too.", "OK");
                 };
             }
         }
