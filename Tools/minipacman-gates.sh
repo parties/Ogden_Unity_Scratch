@@ -5,6 +5,10 @@
 #   STAGES="s5" bash Tools/minipacman-gates.sh     # one stage
 # Expected: s0 0/7 (no scene yet), s1 2/7 (starter only), s2 3/7 (Mon),
 # s3 4/7 (Tue), s4 5/7 (Wed), s5 7/7 (Thu). build2 must make 0.
+#   STAGES="swap" bash Tools/minipacman-gates.sh   # sprite swap check (not in the default ladder)
+# swap: Thursday's Collector with the Player's sprite swapped to Winter/pellet.png
+# and the Ghost's to Winter/goal.png, saved in the scene. Expected 7/7; the scene
+# is put back afterwards.
 # Logs, test XML and the s5 screenshots go to $MP_OUT (default $TMPDIR/minipacman).
 set -u
 WT=$(cd "$(dirname "$0")/.." && pwd)
@@ -53,6 +57,16 @@ for st in $STAGES; do case $st in
   s3) install 2-Tue; runtests s3 ;;
   s4) install 3-Wed; runtests s4 ;;
   s5) install 4-Thu; MINIPACMAN_SHOTS="$S/shots" runtests s5; ls "$S/shots" ;;
+  swap)
+    install 4-Thu
+    SCN=Assets/Demos/MiniPacman/MiniPacman.unity
+    cp "$SCN" "$S/scene-before-swap.unity"
+    MINIPACMAN_SWAP=1 MINIPACMAN_SHOTS="$S/swapshots" runtests swap
+    grep '^MiniPacmanTests: swapped' "$S/swap.log" || echo "   swap NOT done"
+    cp "$S/scene-before-swap.unity" "$SCN"
+    cmp -s "$S/scene-before-swap.unity" "$SCN" && echo "   scene put back"
+    install none
+    ;;
   export)
     install none
     "$U" -batchmode -quit -projectPath "$WT" -executeMethod MiniPacmanBuilder.Export -logFile "$S/export.log"

@@ -1,0 +1,8 @@
+Winter art by Kenney (www.kenney.nl), CC0 1.0 (public domain).
+Credit is optional, but thank you, Kenney!
+
+From Kenney Game Assets All-in-1 3.7.0:
+- Holiday Pack 2016: pellet, door, goal, goal-alt, wall, floor, player-alt
+- Animal Pack Remastered: player (penguin), ghost (walrus)
+
+Want a new look? Click Player > Sprite Renderer > Sprite and pick any picture here.

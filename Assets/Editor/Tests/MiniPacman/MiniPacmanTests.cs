@@ -14,6 +14,10 @@
 // Build the starter first: Mini Pacman > Build Starter.
 // Set MINIPACMAN_SHOTS to a folder to save a 1280x720 PNG of each finished state
 // (run without -nographics, or the camera renders nothing).
+// Set MINIPACMAN_SWAP=1 to swap sprites the way a student does before the run:
+// the Player becomes the present (Winter/pellet.png) and the Ghost the tree
+// (Winter/goal.png), saved into the scene. The gate script keeps a copy of the
+// scene and puts it back afterwards. Every test must still pass.
 
 using System;
 using System.Collections;
@@ -30,6 +34,7 @@ using UnityEngine.Tilemaps;
 public class MiniPacmanTests
 {
     const string ScenePath = "Assets/Demos/MiniPacman/MiniPacman.unity";
+    const string WinterFolder = "Assets/Demos/MiniPacman/Winter";
 
     [OneTimeSetUp]
     public void DomainReloadOff()
@@ -41,6 +46,28 @@ public class MiniPacmanTests
         if (!EditorSettings.enterPlayModeOptionsEnabled) EditorSettings.enterPlayModeOptionsEnabled = true;
         if (EditorSettings.enterPlayModeOptions != EnterPlayModeOptions.DisableDomainReload)
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+        if (Environment.GetEnvironmentVariable("MINIPACMAN_SWAP") == "1") SwapSprites();
+    }
+
+    // Player > Sprite Renderer > Sprite = pellet, Ghost's = goal, then save the scene.
+    static void SwapSprites()
+    {
+        var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        var roots = scene.GetRootGameObjects();
+        var present = AssetDatabase.LoadAssetAtPath<Sprite>(WinterFolder + "/pellet.png");
+        var tree = AssetDatabase.LoadAssetAtPath<Sprite>(WinterFolder + "/goal.png");
+        Assert.IsNotNull(present, "no sprite at Winter/pellet.png");
+        Assert.IsNotNull(tree, "no sprite at Winter/goal.png");
+        roots.Single(g => g.name == "Player").GetComponent<SpriteRenderer>().sprite = present;
+        roots.Single(g => g.name == "Ghost").GetComponent<SpriteRenderer>().sprite = tree;
+        EditorSceneManager.MarkSceneDirty(scene);
+        Assert.IsTrue(EditorSceneManager.SaveScene(scene), "could not save the swapped scene");
+
+        scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        roots = scene.GetRootGameObjects();
+        Assert.AreEqual(present, roots.Single(g => g.name == "Player").GetComponent<SpriteRenderer>().sprite, "Player swap not saved");
+        Assert.AreEqual(tree, roots.Single(g => g.name == "Ghost").GetComponent<SpriteRenderer>().sprite, "Ghost swap not saved");
+        Debug.Log("MiniPacmanTests: swapped Player sprite to " + present.name + ", Ghost sprite to " + tree.name);
     }
 
     // ---------- the starter ----------
@@ -63,6 +90,23 @@ public class MiniPacmanTests
         foreach (var square in map.cellBounds.allPositionsWithin)
             if (map.HasTile(square)) wallSquares++;
         Assert.AreEqual(120, wallSquares, "wall squares in the maze");
+        // Grid collider: a swapped wall picture can never open a gap.
+        foreach (var square in map.cellBounds.allPositionsWithin)
+            if (map.HasTile(square))
+                Assert.AreEqual(Tile.ColliderType.Grid, map.GetTile<Tile>(square).colliderType, "wall tile collider type at " + square);
+
+        // The floor: a tile under every square of the maze, no collider, drawn behind everything.
+        var floor = all.Single(g => g.name == "Floor");
+        Assert.IsNull(floor.GetComponent<Collider2D>(), "Floor has a collider");
+        var floorMap = floor.GetComponent<Tilemap>();
+        int floorSquares = 0;
+        foreach (var square in map.cellBounds.allPositionsWithin)
+            if (floorMap.HasTile(square)) floorSquares++;
+        Assert.AreEqual(19 * 11, floorSquares, "floor squares under the maze");
+        int floorOrder = floor.GetComponent<TilemapRenderer>().sortingOrder;
+        Assert.Less(floorOrder, walls.GetComponent<TilemapRenderer>().sortingOrder, "Floor draws over the walls");
+        foreach (var r in all.Select(g => g.GetComponent<SpriteRenderer>()).Where(r => r != null))
+            Assert.Less(floorOrder, r.sortingOrder, "Floor draws over " + r.name);
 
         var player = all.Single(g => g.name == "Player");
         Assert.AreEqual("Player", player.tag);

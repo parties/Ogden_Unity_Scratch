@@ -23,7 +23,7 @@ Rule: *When the player touches something, if it's a pellet, then it's gone.*
 | 2 | EduDash > **Game Files** > download **Mini Pacman starter**. Double-click it (project open) > **Import**. | 0 | 1.5 | 1.0 |
 | 3 | Unity asks to set up: **OK**. Asks to restart: **Restart**. | 0 | 1.0 | 0.8 |
 | 4 | **Tools > Classroom > Start Day** (it may open by itself). If it asks for a code: EduDash > **My Progress** > **Connect Unity** > **Copy**. Paste. Type your goal. **Save my goal**. | about 20 (the goal) | 2.3 | 1.1 |
-| 5 | Project window: open `Assets/Demos/MiniPacman/`, double-click **MiniPacman**. Press Play: WASD or the arrow keys move Pacman; the pellets stay. Press Play again to stop. | 0 | 1.0 | 0.5 |
+| 5 | Project window: open `Assets/Demos/MiniPacman/`, double-click **MiniPacman**. Press Play: WASD or the arrow keys move the penguin; the presents stay. Press Play again to stop. | 0 | 1.0 | 0.5 |
 | 6 | Project window: click the **Scripts** folder (in `Assets`). Right-click in it > **Create > Scripting > MonoBehaviour Script**. Type the name `Collector` and press Enter (10 characters). Spell it exactly, capital C. | 0 | 1.0 | 0.5 |
 | 7 | Double-click **Collector** to open it in VS Code. | 0 | 0.5 | 0.2 |
 | 8 | **Delete the empty Start and Update.** Select from the line `// Start is called once...` down to the `}` that closes `Update`, and press Delete. Keep `using UnityEngine;`, the `public class Collector : MonoBehaviour` line and its `{` `}`. (Wednesday adds a new Update; two Updates is the red error CS0111.) | 0 | 1.0 | 0.5 |
@@ -32,7 +32,7 @@ Rule: *When the player touches something, if it's a pellet, then it's gone.*
 | 11 | Type (T1) at **E**:<br>`Destroy(other.gameObject);`<br>Then it's gone. | 27 | 1.1 | 0.4 |
 | 12 | Ctrl+S to save. Click back into Unity and wait for the spinner (bottom right) to stop. Red text in the Console? See the error table. | 0 | 0.5 | 0.2 |
 | 13 | Hierarchy: click **Player**. Inspector: **Add Component**, type `Coll`, click **Collector**. | 0 | 0.8 | 0.5 |
-| 14 | Press **Play**. Drive into pellets: they disappear. Press Play again to stop. Sticky note up. | 0 | 1.0 | 0.8 |
+| 14 | Press **Play**. Drive into the presents: they disappear. Press Play again to stop. Sticky note up. | 0 | 1.0 | 0.8 |
 | | **Typed total** (code plus the goal) | **133** | **5.3** | **1.8** |
 | | Editor steps | 0 | 12.8 | 7.8 |
 | | **Day total** | | **18.1** | **9.6** |
@@ -41,6 +41,8 @@ Steps 1 to 4 are new-project setup, about 7 minutes of Monday's 18 at 5 wpm; ste
 
 **If it goes wrong (steps 1 to 4):** the code box says the code is wrong: raise your hand; the teacher can reset it.
 
+**Done early?** Change how it looks: click Player > Sprite Renderer > Sprite, pick any picture in Winter.
+
 Errors students will likely hit:
 
 | What they see | Fix |
@@ -48,8 +50,8 @@ Errors students will likely hit:
 | `} expected` or `Type or namespace definition, or end-of-file expected` | A brace is missing or extra. Every `{` needs its `}`: count them against the board. |
 | `; expected` | The line before is missing its `;` at the end (`Destroy(other.gameObject);`). |
 | `Can't add script component 'Collector' because the script class cannot be found` | Fix every red error first, then check the file name and the class name are both exactly `Collector`. |
-| Pacman bumps into the pellet and stops, nothing happens | The pellet's **Is Trigger** box is unchecked: Pellet > Circle Collider 2D > tick Is Trigger (or re-import the starter). |
-| Pacman goes through pellets, nothing happens, no red error | The tag is misspelled: it must be `"Pellet"`, capital P, inside quotes. Or Collector is not on the Player (Add Component again). |
+| The penguin bumps into a present and stops, nothing happens | The pellet's **Is Trigger** box is unchecked: Pellet > Circle Collider 2D > tick Is Trigger (or re-import the starter). |
+| The penguin goes over presents, nothing happens, no red error | The tag is misspelled: it must be `"Pellet"`, capital P, inside quotes. Or Collector is not on the Player (Add Component again). |
 
 ## Tue 12-15: Count it
 
@@ -87,7 +89,7 @@ Rule: *When every frame, if pellets is 5 or more, then the door goes away.*
 | 5 | Type (T6) at **E (inside the new if)**:<br>`door.SetActive(false);`<br>Then the door goes away. | 23 | 0.9 | 0.3 |
 | 6 | Ctrl+S. Back to Unity, wait for the spinner. | 0 | 0.5 | 0.2 |
 | 7 | Hierarchy: click **Player**. Drag **Door** from the Hierarchy onto **Collector > Door** in the Inspector. It reads `Door (Game Object)`. | 0 | 0.8 | 0.5 |
-| 8 | Press **Play**. Eat 5 pellets: the pink door goes. Stop. Sticky note up. | 0 | 1.0 | 0.8 |
+| 8 | Press **Play**. Eat 5 pellets: the blue gift door goes. Stop. Sticky note up. | 0 | 1.0 | 0.8 |
 | | **Typed total** | **87** | **3.5** | **1.2** |
 | | Editor steps | 0 | 2.8 | 1.8 |
 | | **Day total** | | **6.2** | **2.9** |
@@ -115,7 +117,7 @@ Rule: *When the player touches the goal, then show YOU WIN. When the player touc
 | 6 | Type (T7 + T1) at **E (inside the Ghost if)**:<br>`lose.SetActive(true);`<br>`Destroy(gameObject);`<br>Then show YOU LOSE, and the player is gone. | 43 | 1.7 | 0.6 |
 | 7 | Ctrl+S. Back to Unity, wait for the spinner. | 0 | 0.5 | 0.2 |
 | 8 | Hierarchy: click **Player**. Drag **Win** (grey, it's hidden) onto **Collector > Win**, and **Lose** onto **Collector > Lose**. | 0 | 1.0 | 0.5 |
-| 9 | Press **Play**. Eat 5, go through the door to the star: YOU WIN. Stop, Play again, touch the ghost: YOU LOSE. Sticky note up. | 0 | 1.5 | 1.0 |
+| 9 | Press **Play**. Eat 5, go through the door to the tree: YOU WIN. Stop, Play again, touch the ghost: YOU LOSE. Sticky note up. | 0 | 1.5 | 1.0 |
 | | **Typed total** | **213** | **8.5** | **2.8** |
 | | Editor steps | 0 | 3.5 | 2.0 |
 | | **Day total** | | **12.0** | **4.8** |

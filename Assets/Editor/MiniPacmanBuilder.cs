@@ -1,9 +1,16 @@
 // MiniPacmanBuilder.cs
 //
 // Builds the Mini Pacman starter for the VGD build-along (week of 2026-12-14):
-// a one-screen tile maze with a Player, 10 pellets, a Door in front of the
-// Goal, one Ghost, and hidden YOU WIN / YOU LOSE banners. No Collector script:
-// students write that one, one rule a day. A teacher tool, not a classroom block.
+// a one-screen tile maze on a snowy floor with a Player, 10 pellets, a Door in
+// front of the Goal, one Ghost, and hidden YOU WIN / YOU LOSE banners. No
+// Collector script: students write that one, one rule a day. A teacher tool,
+// not a classroom block.
+//
+// The look is the winter art in Winter/ (Kenney, CC0; see Winter/CREDITS.txt):
+// penguin Player, walrus Ghost, present Pellets, gift-block Door, tree Goal,
+// pine Wall tile, snowy Floor tile. Every picture is 64 x 64 at 64 Pixels Per
+// Unit, so any of them fills one maze square: a student can swap any sprite
+// (Sprite Renderer > Sprite) and the colliders stay the same.
 //
 // Menu: Mini Pacman > Build Starter, or in batch mode
 //   -executeMethod MiniPacmanBuilder.Run
@@ -32,10 +39,12 @@ public static class MiniPacmanBuilder
 {
     const string Folder = "Assets/Demos/MiniPacman";
     const string SpriteFolder = Folder + "/Sprites";
+    const string WinterFolder = Folder + "/Winter";
     const string TileFolder = Folder + "/Tiles";
     const string PrefabFolder = Folder + "/Prefabs";
     const string ScenePath = Folder + "/MiniPacman.unity";
     const string WallTilePath = TileFolder + "/Wall.asset";
+    const string FloorTilePath = TileFolder + "/Floor.asset";
     const string PelletPrefabPath = PrefabFolder + "/Pellet.prefab";
     const string GhostPrefabPath = PrefabFolder + "/Ghost.prefab";
     const string NoFrictionPath = Folder + "/NoFriction.physicsMaterial2D";
@@ -87,22 +96,30 @@ public static class MiniPacmanBuilder
         new Vector2Int(5, 7), new Vector2Int(11, 9),
     };
 
-    static readonly Color WallBlue = new Color(0.16f, 0.27f, 0.9f);
-    static readonly Color PacYellow = new Color(1f, 0.9f, 0f);
-    static readonly Color PelletCream = new Color(1f, 0.86f, 0.67f);
-    static readonly Color GhostRed = new Color(1f, 0.24f, 0.24f);
-    static readonly Color DoorPink = new Color(1f, 0.55f, 0.8f);
-    static readonly Color GoalGreen = new Color(0.31f, 1f, 0.47f);
+    // The winter art is in colour, so its renderers stay white (no tint).
+    // Only the white banner sprites are tinted.
+    static readonly Color WinYellow = new Color(1f, 0.9f, 0f);
     static readonly Color LoseRed = new Color(1f, 0.27f, 0.27f);
 
-    // Sprite file, pixels per unit.
-    static readonly (string file, int ppu)[] Sprites =
+    // Sorting Order: the floor is behind everything, the walls (0) above it,
+    // then pellets, door and goal, ghost, player, and the banners on top.
+    const int FloorOrder = -1;
+
+    // Sprite file, pixels per unit, Full Rect mesh. The winter art uses Full Rect,
+    // so a sprite is the whole 64 x 64 square (tiles meet with no gaps). The
+    // banners keep the settings they always had.
+    static readonly (string path, int ppu, bool fullRect)[] Sprites =
     {
-        ("Square.png", 64), ("Circle.png", 64), ("Pacman.png", 64), ("Ghost.png", 64),
-        ("Star.png", 64), ("Win.png", 100), ("Lose.png", 100),
+        (SpriteFolder + "/Win.png", 100, false), (SpriteFolder + "/Lose.png", 100, false),
+        (WinterFolder + "/player.png", 64, true), (WinterFolder + "/ghost.png", 64, true),
+        (WinterFolder + "/pellet.png", 64, true), (WinterFolder + "/door.png", 64, true),
+        (WinterFolder + "/goal.png", 64, true), (WinterFolder + "/wall.png", 64, true),
+        (WinterFolder + "/floor.png", 64, true),
+        // Not used by the starter: there for students who want to swap.
+        (WinterFolder + "/player-alt.png", 64, true), (WinterFolder + "/goal-alt.png", 64, true),
     };
 
-    static Sprite square, circle, pacman, ghost, star, win, lose;
+    static Sprite player, ghost, pellet, door, goal, wall, floor, win, lose;
 
     [MenuItem("Mini Pacman/Build Starter")]
     public static void Run()
@@ -112,7 +129,7 @@ public static class MiniPacmanBuilder
         SetSpriteImports();
         if (!LoadSprites())
         {
-            Debug.LogError("MiniPacmanBuilder stopped: make the sprites first (uv run --with pillow python Tools/minipacman_sprites.py).");
+            Debug.LogError("MiniPacmanBuilder stopped: a sprite is missing. Win/Lose: uv run --with pillow python Tools/minipacman_sprites.py. Winter: copy the pictures back into " + WinterFolder + ".");
             if (Application.isBatchMode) EditorApplication.Exit(1);
             return;
         }
@@ -124,14 +141,15 @@ public static class MiniPacmanBuilder
         MakeTag("Ghost");
 
         var noFriction = MakeNoFriction();
-        var wall = MakeWallTile();
+        var wallTile = MakeWallTile();
+        var floorTile = MakeFloorTile();
         // Prefabs are built in an empty scene, so no instance is left in a real scene.
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var pelletPrefab = MakePelletPrefab();
         var ghostPrefab = MakeGhostPrefab();
         AssetDatabase.SaveAssets();
 
-        MakeScene(wall, noFriction, pelletPrefab, ghostPrefab);
+        MakeScene(wallTile, floorTile, noFriction, pelletPrefab, ghostPrefab);
         AssetDatabase.SaveAssets();
     }
 
@@ -167,13 +185,14 @@ public static class MiniPacmanBuilder
     // ---------- sprites ----------
 
     // Sprite Single, centre pivot, smooth (Bilinear) edges, no compression. The
-    // .meta files then hold Pixels Per Unit, so Classroom Tools' pixel-art fixer
-    // leaves them alone in a student's project.
+    // winter art is flat vector-style art, not pixel art, so Bilinear, not Point.
+    // The .meta files then hold Pixels Per Unit, so Classroom Tools' pixel-art
+    // fixer leaves them alone in a student's project.
     static void SetSpriteImports()
     {
-        foreach (var (file, ppu) in Sprites)
+        foreach (var (path, ppu, fullRect) in Sprites)
         {
-            string path = SpriteFolder + "/" + file;
+            var meshType = fullRect ? SpriteMeshType.FullRect : SpriteMeshType.Tight;
             var importer = AssetImporter.GetAtPath(path) as TextureImporter;
             if (importer == null)
             {
@@ -188,7 +207,8 @@ public static class MiniPacmanBuilder
                 && importer.filterMode == FilterMode.Bilinear
                 && importer.textureCompression == TextureImporterCompression.Uncompressed
                 && !importer.mipmapEnabled
-                && settings.spriteAlignment == (int)SpriteAlignment.Center;
+                && settings.spriteAlignment == (int)SpriteAlignment.Center
+                && settings.spriteMeshType == meshType;
             if (done)
             {
                 Log("skipped", "import " + path);
@@ -202,6 +222,7 @@ public static class MiniPacmanBuilder
             importer.mipmapEnabled = false;
             importer.ReadTextureSettings(settings);
             settings.spriteAlignment = (int)SpriteAlignment.Center;
+            settings.spriteMeshType = meshType;
             importer.SetTextureSettings(settings);
             importer.SaveAndReimport();
             Log("made", "import " + path);
@@ -211,20 +232,21 @@ public static class MiniPacmanBuilder
     static bool LoadSprites()
     {
         var missing = new List<string>();
-        square = Load("Square.png", missing);
-        circle = Load("Circle.png", missing);
-        pacman = Load("Pacman.png", missing);
-        ghost = Load("Ghost.png", missing);
-        star = Load("Star.png", missing);
-        win = Load("Win.png", missing);
-        lose = Load("Lose.png", missing);
+        player = Load(WinterFolder + "/player.png", missing);
+        ghost = Load(WinterFolder + "/ghost.png", missing);
+        pellet = Load(WinterFolder + "/pellet.png", missing);
+        door = Load(WinterFolder + "/door.png", missing);
+        goal = Load(WinterFolder + "/goal.png", missing);
+        wall = Load(WinterFolder + "/wall.png", missing);
+        floor = Load(WinterFolder + "/floor.png", missing);
+        win = Load(SpriteFolder + "/Win.png", missing);
+        lose = Load(SpriteFolder + "/Lose.png", missing);
         foreach (var path in missing) Log("missing", path);
         return missing.Count == 0;
     }
 
-    static Sprite Load(string file, List<string> missing)
+    static Sprite Load(string path, List<string> missing)
     {
-        string path = SpriteFolder + "/" + file;
         var sprite = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
         if (sprite == null) missing.Add(path);
         return sprite;
@@ -277,12 +299,29 @@ public static class MiniPacmanBuilder
             return existing;
         }
         var tile = ScriptableObject.CreateInstance<Tile>();
-        tile.sprite = square;
-        tile.color = WallBlue;
-        // Grid: the collider is the whole square, whatever the sprite looks like.
+        tile.sprite = wall;
+        // Grid: the collider is the whole square, whatever the sprite looks like,
+        // so a swapped wall picture with see-through parts never opens a gap.
         tile.colliderType = Tile.ColliderType.Grid;
         AssetDatabase.CreateAsset(tile, WallTilePath);
         Log("made", WallTilePath);
+        return tile;
+    }
+
+    static Tile MakeFloorTile()
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<Tile>(FloorTilePath);
+        if (existing != null)
+        {
+            Log("skipped", FloorTilePath);
+            return existing;
+        }
+        var tile = ScriptableObject.CreateInstance<Tile>();
+        tile.sprite = floor;
+        // Only a picture: the floor never stops anything.
+        tile.colliderType = Tile.ColliderType.None;
+        AssetDatabase.CreateAsset(tile, FloorTilePath);
+        Log("made", FloorTilePath);
         return tile;
     }
 
@@ -294,10 +333,11 @@ public static class MiniPacmanBuilder
             Log("skipped", PelletPrefabPath);
             return existing;
         }
-        var go = MakeSprite("Pellet", "Pellet", circle, PelletCream, Vector2.zero, 0.3f, 2);
+        // Scale 1, so the present (and any picture swapped in) shows at its real size.
+        var go = MakeSprite("Pellet", "Pellet", pellet, Color.white, Vector2.zero, 1f, 2);
         var area = go.AddComponent<CircleCollider2D>();
         area.isTrigger = true;
-        area.radius = 0.5f; // 0.15 units after the 0.3 scale
+        area.radius = 0.15f; // as before: the old pellet was 0.5 at a 0.3 scale
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, PelletPrefabPath);
         Object.DestroyImmediate(go);
         Log("made", PelletPrefabPath);
@@ -312,7 +352,7 @@ public static class MiniPacmanBuilder
             Log("skipped", GhostPrefabPath);
             return existing;
         }
-        var go = MakeSprite("Ghost", "Ghost", ghost, GhostRed, Vector2.zero, 1f, 4);
+        var go = MakeSprite("Ghost", "Ghost", ghost, Color.white, Vector2.zero, 1f, 4);
         var area = go.AddComponent<CircleCollider2D>();
         area.isTrigger = true;
         area.radius = 0.4f;
@@ -331,7 +371,7 @@ public static class MiniPacmanBuilder
 
     // ---------- scene ----------
 
-    static void MakeScene(Tile wall, PhysicsMaterial2D noFriction, GameObject pelletPrefab, GameObject ghostPrefab)
+    static void MakeScene(Tile wallTile, Tile floorTile, PhysicsMaterial2D noFriction, GameObject pelletPrefab, GameObject ghostPrefab)
     {
         if (File.Exists(ScenePath))
         {
@@ -356,6 +396,20 @@ public static class MiniPacmanBuilder
         // Grid offset so the maze is centred: square (0,0) of the Tilemap sits at (-9, -5).
         var grid = new GameObject("Grid").AddComponent<Grid>();
         grid.transform.position = new Vector3(-9.5f, -5.5f, 0f);
+
+        // The snowy floor under the whole maze, walls included, so a see-through
+        // wall picture shows snow, not black. No collider: it only draws.
+        var floorObject = new GameObject("Floor");
+        floorObject.transform.SetParent(grid.transform, false);
+        var floorMap = floorObject.AddComponent<Tilemap>();
+        floorObject.AddComponent<TilemapRenderer>().sortingOrder = FloorOrder;
+        var floorSquares = new List<Vector3Int>();
+        for (int row = 0; row < Maze.Length; row++)
+            for (int col = 0; col < Maze[row].Length; col++)
+                floorSquares.Add(Cell(col, row));
+        floorMap.SetTiles(floorSquares.ToArray(), floorSquares.Select(s => (TileBase)floorTile).ToArray());
+        Log(floorSquares.Count(floorMap.HasTile) == floorSquares.Count ? "made" : "missing", floorSquares.Count + " floor tiles");
+
         var wallsObject = new GameObject("Walls");
         wallsObject.transform.SetParent(grid.transform, false);
         var walls = wallsObject.AddComponent<Tilemap>();
@@ -366,36 +420,36 @@ public static class MiniPacmanBuilder
         for (int row = 0; row < Maze.Length; row++)
             for (int col = 0; col < Maze[row].Length; col++)
                 if (Maze[row][col] == '#') squares.Add(Cell(col, row));
-        walls.SetTiles(squares.ToArray(), squares.Select(s => (TileBase)wall).ToArray());
+        walls.SetTiles(squares.ToArray(), squares.Select(s => (TileBase)wallTile).ToArray());
         Log(squares.Count(walls.HasTile) == squares.Count ? "made" : "missing", squares.Count + " wall tiles");
 
-        var player = MakeSprite("Player", "Player", pacman, PacYellow, Center(walls, PlayerSquare), 1f, 5);
-        var body = player.AddComponent<Rigidbody2D>();
+        var playerObject = MakeSprite("Player", "Player", player, Color.white, Center(walls, PlayerSquare), 1f, 5);
+        var body = playerObject.AddComponent<Rigidbody2D>();
         body.gravityScale = 0f;
         body.freezeRotation = true;
         // A teleport in a playtest must still report touches: a sleeping body doesn't.
         body.sleepMode = RigidbodySleepMode2D.NeverSleep;
-        var round = player.AddComponent<CircleCollider2D>();
+        var round = playerObject.AddComponent<CircleCollider2D>();
         round.radius = 0.4f; // 0.8 units across in a 1-unit corridor, so it fits round corners
         round.sharedMaterial = noFriction;
-        player.AddComponent<TopDownMover>().moveSpeed = 4f;
+        playerObject.AddComponent<TopDownMover>().moveSpeed = 4f;
 
         var pellets = new GameObject("Pellets").transform;
         for (int i = 0; i < PelletSquares.Length; i++)
         {
-            var pellet = (GameObject)PrefabUtility.InstantiatePrefab(pelletPrefab, scene);
-            pellet.name = "Pellet" + (i + 1);
-            pellet.transform.SetParent(pellets, false);
-            pellet.transform.position = Center(walls, PelletSquares[i]);
+            var pelletObject = (GameObject)PrefabUtility.InstantiatePrefab(pelletPrefab, scene);
+            pelletObject.name = "Pellet" + (i + 1);
+            pelletObject.transform.SetParent(pellets, false);
+            pelletObject.transform.position = Center(walls, PelletSquares[i]);
         }
 
-        // A thin solid bar across the corridor. Not a trigger: it blocks.
-        var door = MakeSprite("Door", "Untagged", square, DoorPink, Center(walls, DoorSquare), 1f, 3);
-        door.transform.localScale = new Vector3(0.35f, 1f, 1f);
-        door.AddComponent<BoxCollider2D>();
+        // The gift block fills the corridor; its collider is a thin solid bar across
+        // it (0.35 x 1, as before). Not a trigger: it blocks.
+        var doorObject = MakeSprite("Door", "Untagged", door, Color.white, Center(walls, DoorSquare), 1f, 3);
+        doorObject.AddComponent<BoxCollider2D>().size = new Vector2(0.35f, 1f);
 
-        var goal = MakeSprite("Goal", "Goal", star, GoalGreen, Center(walls, GoalSquare), 1f, 3);
-        var goalArea = goal.AddComponent<CircleCollider2D>();
+        var goalObject = MakeSprite("Goal", "Goal", goal, Color.white, Center(walls, GoalSquare), 1f, 3);
+        var goalArea = goalObject.AddComponent<CircleCollider2D>();
         goalArea.isTrigger = true;
         goalArea.radius = 0.4f;
 
@@ -405,7 +459,7 @@ public static class MiniPacmanBuilder
         ghostObject.GetComponent<MazeGhost>().walls = walls;
 
         // Hidden until a rule shows them: Thursday's win.SetActive(true) and lose.SetActive(true).
-        var winBanner = MakeSprite("Win", "Untagged", win, PacYellow, Vector2.zero, 1f, 20);
+        var winBanner = MakeSprite("Win", "Untagged", win, WinYellow, Vector2.zero, 1f, 20);
         winBanner.SetActive(false);
         var loseBanner = MakeSprite("Lose", "Untagged", lose, LoseRed, Vector2.zero, 1f, 20);
         loseBanner.SetActive(false);
