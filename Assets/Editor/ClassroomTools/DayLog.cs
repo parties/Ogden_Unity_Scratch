@@ -5,7 +5,8 @@
 // Start Day asks for your goal and End Day asks what you got done. Both write
 // to DEVLOG.md (next to the Assets folder) and save a git commit. Unity won't
 // close until you run End Day, and your work is committed every 10 minutes.
-// Each day's Goal and Done lines and a summary of that day's commits go to EduDash.
+// Each day's Goal and Done lines, a summary of that day's commits, and counts from
+// your open scenes and scripts go to EduDash.
 
 using System;
 using System.Collections.Generic;
@@ -26,7 +27,7 @@ namespace ClassroomTools
     {
         // Bump with every package rebuild, and the portal.json title with it. Major: a student
         // has to do something new. Minor: a new feature they don't have to act on. Patch: a fix.
-        public const string Version = "4.0.0";
+        public const string Version = "4.5.0";
 
         public const int MinLength = 10;
         public const int QuitWindowMinutes = 10;
@@ -112,8 +113,22 @@ namespace ClassroomTools
             double now = EditorApplication.timeSinceStartup;
             if (now - SessionState.GetFloat(LastSnapshotKey, 0f) < SnapshotMinutes * 60) return;
             SessionState.SetFloat(LastSnapshotKey, (float)now);
-            if (!Snapshot(DateTime.Now)) return;
-            MarkPending(DateTime.Now);
+            SnapshotAndSend(DateTime.Now);
+        }
+
+        // ClassroomSetup runs this once when the project opens. It counts as a snapshot tick,
+        // so a slow first import doesn't send twice in a row while EduDash is down.
+        public static void SendOnOpen()
+        {
+            SessionState.SetFloat(LastSnapshotKey, (float)EditorApplication.timeSinceStartup);
+            SendPending();
+        }
+
+        // Sends the queue even when nothing was committed, so a day that missed EduDash
+        // goes out within one tick of EduDash coming back.
+        public static void SnapshotAndSend(DateTime now)
+        {
+            if (Snapshot(now)) MarkPending(now);
             SendPending();
         }
 
@@ -287,12 +302,60 @@ namespace ClassroomTools
         }
 
         // Classroom Tools installs into Assets/Editor/ClassroomTools/, so its own C# never counts as the student's.
-        static bool Counted(string path) =>
-            !path.EndsWith(".meta", StringComparison.Ordinal) && path != "DEVLOG.md" &&
-            !path.StartsWith("ProjectSettings/", StringComparison.Ordinal) && !path.StartsWith("Library/", StringComparison.Ordinal) &&
-            !path.StartsWith("Assets/Editor/ClassroomTools/", StringComparison.Ordinal);
+        // Any case: Windows treats Assets/editor/ as the same folder, and git keeps whichever case it was given.
+        public static bool Counted(string path) =>
+            !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !path.Equals("DEVLOG.md", StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("ProjectSettings/", StringComparison.OrdinalIgnoreCase) && !path.StartsWith("Library/", StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("Assets/Editor/ClassroomTools/", StringComparison.OrdinalIgnoreCase);
 
-        static string GitDiff(string args) => Git.Out("-c core.quotepath=off diff --no-renames " + args).Replace("\r", "");
+        // -M: a moved file is a rename, not a delete and an add, so moving never counts as work.
+        static string GitDiff(string args) => Git.Out("-c core.quotepath=off diff -M " + args).Replace("\r", "");
+
+        // Braces and using lines carry no work of their own.
+        static bool Filler(string code) =>
+            code == "{" || code == "}" || code == "};" ||
+            (code.StartsWith("using ", StringComparison.Ordinal) && code.EndsWith(";", StringComparison.Ordinal));
+
+        const string PacksRoot = "Assets/Packs/";
+        public const int GroupAt = 10;
+
+        // "Assets/Packs/<pack>/" for a file inside a pack, else null.
+        static string PackOf(string path)
+        {
+            if (!path.StartsWith(PacksRoot, StringComparison.OrdinalIgnoreCase)) return null;
+            int slash = path.IndexOf('/', PacksRoot.Length);
+            return slash < 0 ? null : path.Substring(0, slash + 1);
+        }
+
+        static string FolderOf(string path)
+        {
+            string pack = PackOf(path);
+            if (pack != null) return pack;
+            int slash = path.LastIndexOf('/');
+            return slash < 0 ? "" : path.Substring(0, slash + 1);
+        }
+
+        // One entry per file, as mark + path, except that a pack, or any other folder with
+        // GroupAt or more entries of one mark, is one "<mark><folder> (N files)" entry.
+        static List<string> Grouped(List<KeyValuePair<string, string>> marked)
+        {
+            var sizes = new Dictionary<string, int>();
+            foreach (var e in marked)
+            {
+                string key = e.Key + FolderOf(e.Value);
+                sizes[key] = sizes.TryGetValue(key, out int n) ? n + 1 : 1;
+            }
+            var list = new List<string>();
+            var listed = new HashSet<string>();
+            foreach (var e in marked)
+            {
+                string folder = FolderOf(e.Value), key = e.Key + folder;
+                bool group = PackOf(e.Value) != null || (folder.Length > 0 && sizes[key] >= GroupAt);
+                if (!group) list.Add(e.Key + e.Value);
+                else if (listed.Add(key)) list.Add(key + " (" + sizes[key] + (sizes[key] == 1 ? " file)" : " files)"));
+            }
+            return list;
+        }
 
         // Added lines of the counted files in a -U0 diff, each as its sign and text.
         static IEnumerable<string> ChangedLines(string diff)
@@ -315,18 +378,34 @@ namespace ClassroomTools
         {
             var s = new Summary();
             string range = from + " " + to;
+            var files = new List<KeyValuePair<string, string>>();
+            var assets = new List<KeyValuePair<string, string>>();
+            var packs = new HashSet<string>();
             foreach (string line in GitDiff("--name-status " + range).Split('\n'))
             {
                 string[] parts = line.Split('\t');
-                if (parts.Length < 2 || !Counted(parts[1])) continue;
-                s.files.Add(parts[1]);
-                if (parts[0] == "A" && parts[1].StartsWith("Assets/", StringComparison.Ordinal) && !parts[1].EndsWith(".cs", StringComparison.Ordinal))
-                    s.assets.Add(parts[1]);
+                if (parts.Length < 2) continue;
+                // A rename is "R<similarity>\told\tnew": R100 only moved, anything less moved and changed.
+                bool renamed = parts[0].StartsWith("R", StringComparison.Ordinal);
+                if (renamed && (parts[0] == "R100" || parts.Length < 3)) continue;
+                string path = renamed ? parts[2] : parts[1];
+                if (!Counted(path)) continue;
+                string mark = parts[0] == "A" ? "+" : parts[0] == "D" ? "-" : "~";
+                files.Add(new KeyValuePair<string, string>(mark, path));
+                if (mark == "+" && path.StartsWith("Assets/", StringComparison.Ordinal) && !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    assets.Add(new KeyValuePair<string, string>("", path));
+                    string pack = PackOf(path);
+                    if (pack == null) s.assetsAdded++;
+                    else if (packs.Add(pack)) s.assetsAdded++;
+                }
             }
+            s.files = Grouped(files);
+            s.assets = Grouped(assets);
             foreach (string line in ChangedLines(GitDiff("-U0 " + range + " -- *.cs")))
             {
                 string code = line.Substring(1).Trim();
-                if (line[0] != '+' || code.Length == 0 || code.StartsWith("//") || code.StartsWith("/*") || code.StartsWith("*")) continue;
+                if (line[0] != '+' || code.Length == 0 || code.StartsWith("//") || code.StartsWith("/*") || code.StartsWith("*") || Filler(code)) continue;
                 s.csAdded.Add(code);
             }
             foreach (string line in ChangedLines(GitDiff("-U0 " + range + " -- *.unity")))
@@ -337,7 +416,6 @@ namespace ClassroomTools
                 if (m.Groups[1].Value == "+") s.sceneObjectsAdded++;
                 else s.sceneObjectsRemoved++;
             }
-            s.assetsAdded = s.assets.Count;
             s.csLines = s.csAdded.Count;
             return s;
         }
@@ -347,7 +425,8 @@ namespace ClassroomTools
         // Caps from EduDash's contract: it rejects an over-long body, it never truncates.
         const int TextCap = 500, NameCap = 100, ListCap = 200, EntryCap = 200, CountCap = 10000, DoneCap = 10;
 
-        public static string Body(DateTime day, string log, Summary s, string project, string windowsUser)
+        // report is SceneReport()'s text and endings is PlayLog.Unsent()'s: "" for both leaves the body exactly as 4.1.0 sent it.
+        public static string Body(DateTime day, string log, Summary s, string project, string windowsUser, string report = "", string endings = "")
         {
             string goal = "null";
             var done = new List<string>();
@@ -381,10 +460,139 @@ namespace ClassroomTools
                    ",\"files\":" + JsonList(s.files) +
                    ",\"assets\":" + JsonList(s.assets) +
                    ",\"sceneObjects\":" + JsonList(s.sceneObjects) +
-                   ",\"csAdded\":" + JsonList(s.csAdded) + "}";
+                   ",\"csAdded\":" + JsonList(s.csAdded) + report + endings + "}";
         }
 
         static int Count(int n) => Math.Max(0, Math.Min(n, CountCap));
+
+        // ---- Scene and code report (optional "scene" and "code" fields) ---
+
+        public const int RepeatedCap = 5;
+        static readonly Regex CopySuffix = new Regex(@" \(\d+\)$");
+        static readonly Regex[] CodeSigns =
+        {
+            new Regex(@"\bnew\s+GameObject\s*\("), new Regex(@"\bAddComponent\s*[<(]"), new Regex(@"\bCreatePrimitive\s*\("),
+            new Regex(@"\bOnGUI\s*\("), new Regex(@"\bGL\.|\bGraphics\.Draw"), new Regex(@"\bInstantiate\s*[<(]"),
+        };
+        static readonly string[] CodeSignNames = { "newGameObject", "addComponent", "createPrimitive", "onGUI", "drawCalls", "instantiate" };
+
+        // ",\"scene\":{...},\"code\":{...}" for the open scenes and the student's C#, or "" in Play mode
+        // or on any error: a bug here must never cost End Day the rest of its body.
+        public static string SceneReport()
+        {
+            try
+            {
+                if (EditorApplication.isPlayingOrWillChangePlaymode) return "";
+                var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string code = CodeJson(own);
+                return ",\"scene\":" + SceneJson(own) + ",\"code\":" + code;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Classroom Tools] Scene report skipped (" + e.GetType().Name + ": " + e.Message + ").");
+                return "";
+            }
+        }
+
+        // Matched by type name, as ProjectLinter.IsTile does, so this compiles without the 2D physics or Tilemap module.
+        static bool Is(Type t, string name)
+        {
+            for (; t != null; t = t.BaseType) if (t.Name == name) return true;
+            return false;
+        }
+
+        static string SceneJson(HashSet<string> own)
+        {
+            int objects = 0, prefabInstances = 0, withScripts = 0, sprites = 0, colliders = 0, bodies = 0, tilemaps = 0;
+            var prefabs = new HashSet<string>();
+            var names = new Dictionary<string, int>();
+            var stack = new Stack<Transform>();
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++)
+            {
+                var scene = EditorSceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+                foreach (var root in scene.GetRootGameObjects()) stack.Push(root.transform);
+            }
+            while (stack.Count > 0)
+            {
+                Transform t = stack.Pop();
+                foreach (Transform child in t) stack.Push(child);
+                GameObject go = t.gameObject;
+                if ((go.hideFlags & (HideFlags.HideInHierarchy | HideFlags.DontSaveInEditor)) != 0) continue;
+                objects++;
+                // Prefab use has its own counts, so "repeated" is only copy-paste.
+                if (!PrefabUtility.IsPartOfPrefabInstance(go))
+                {
+                    string name = CopySuffix.Replace(go.name, "");
+                    names[name] = names.TryGetValue(name, out int n) ? n + 1 : 1;
+                }
+                if (PrefabUtility.IsOutermostPrefabInstanceRoot(go))
+                {
+                    prefabInstances++;
+                    prefabs.Add(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go) ?? "");
+                }
+                bool student = false;
+                foreach (Component c in go.GetComponents<Component>())
+                {
+                    if (c == null) continue; // a missing script
+                    Type type = c.GetType();
+                    if (c is SpriteRenderer) sprites++;
+                    else if (Is(type, "Collider2D")) colliders++;
+                    else if (Is(type, "Rigidbody2D")) bodies++;
+                    else if (Is(type, "Tilemap")) tilemaps++;
+                    else if (!student && c is MonoBehaviour mb)
+                    {
+                        string path = AssetDatabase.GetAssetPath(MonoScript.FromMonoBehaviour(mb));
+                        student = own.Contains(path);
+                    }
+                }
+                if (student) withScripts++;
+            }
+            var repeated = new List<KeyValuePair<string, int>>();
+            foreach (var e in names) if (e.Value >= 2) repeated.Add(e);
+            repeated.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            var top = new List<string>();
+            for (int i = 0; i < repeated.Count && i < RepeatedCap; i++) top.Add(Cap(repeated[i].Key, NameCap) + " \u00d7" + Count(repeated[i].Value));
+            return "{\"objects\":" + Count(objects) + ",\"prefabInstances\":" + Count(prefabInstances) + ",\"distinctPrefabs\":" + Count(prefabs.Count) +
+                   ",\"repeated\":" + JsonList(top) + ",\"withStudentScripts\":" + Count(withScripts) +
+                   ",\"sprites\":" + Count(sprites) + ",\"colliders2d\":" + Count(colliders) + ",\"rigidbodies2d\":" + Count(bodies) +
+                   ",\"tilemaps\":" + Count(tilemaps) + "}";
+        }
+
+        // A portal script's first line is its name and version ("// Health.cs 1.0.0"). Those are Eric's
+        // code, as are imported packs, so neither counts as the student's.
+        public static bool OwnScript(string path, string firstLine) =>
+            Counted(path) && PackOf(path) == null &&
+            !Regex.IsMatch(firstLine, @"^// " + Regex.Escape(Path.GetFileName(path)) + @" \d+\.\d+\.\d+\s*$");
+
+        // A static read of the student's own .cs files under Assets/ (each added to own); comment lines
+        // count toward lines but not toward the code signs.
+        static string CodeJson(HashSet<string> own)
+        {
+            int scripts = 0, lines = 0;
+            var signs = new int[CodeSigns.Length];
+            string assets = Application.dataPath;
+            foreach (string file in Directory.GetFiles(assets, "*.cs", SearchOption.AllDirectories))
+            {
+                string path = "Assets" + file.Substring(assets.Length).Replace('\\', '/');
+                if (!Counted(path)) continue;
+                string[] text = File.ReadAllLines(file);
+                if (!OwnScript(path, text.Length > 0 ? text[0] : "")) continue;
+                own.Add(path);
+                scripts++;
+                foreach (string raw in text)
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0) continue;
+                    lines++;
+                    if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("/*", StringComparison.Ordinal) || line.StartsWith("*", StringComparison.Ordinal)) continue;
+                    for (int i = 0; i < CodeSigns.Length; i++) signs[i] += CodeSigns[i].Matches(line).Count;
+                }
+            }
+            var b = new StringBuilder("{\"scripts\":" + Count(scripts) + ",\"lines\":" + Count(lines));
+            for (int i = 0; i < CodeSigns.Length; i++) b.Append(",\"" + CodeSignNames[i] + "\":" + Count(signs[i]));
+            return b.Append('}').ToString();
+        }
 
         // A cut never leaves half of a surrogate pair.
         static string Cap(string text, int max)
@@ -401,7 +609,7 @@ namespace ClassroomTools
             return "[" + string.Join(",", parts) + "]";
         }
 
-        static string Json(string text)
+        internal static string Json(string text)
         {
             var b = new StringBuilder("\"");
             foreach (char c in text)
@@ -533,10 +741,17 @@ namespace ClassroomTools
                 string code = Code();
                 if (code == null) return 0;
                 Summary summary = DayRange(day, out string from, out string to) ? Summarize(from, to) : new Summary();
-                string body = Body(day, ReadLog(), summary, Path.GetFileName(Git.Root), Environment.UserName);
+                // The open scenes show today, so an older pending day goes without a scene report.
+                // Play endings ride with today's send too, so each lands on the day it was sent.
+                bool today = date == Date(DateTime.Now);
+                string report = today ? SceneReport() : "";
+                List<string> sending = null;
+                string endings = today ? PlayLog.Unsent(out sending) : "";
+                string body = Body(day, ReadLog(), summary, Path.GetFileName(Git.Root), Environment.UserName, report, endings);
                 var req = new UnityWebRequest(IngestUrl, "POST", new DownloadHandlerBuffer(), new UploadHandlerRaw(Encoding.UTF8.GetBytes(body)));
                 req.SetRequestHeader("Content-Type", "application/json");
                 long status = Request(req, code, out string reply, out string error);
+                if (status >= 200 && status < 300) PlayLog.MarkSent(sending);
                 if (status == 204) Acknowledge(date);
                 else if (status == 400 || status == 413)
                 {
@@ -669,6 +884,15 @@ namespace ClassroomTools
             {
                 EditorGUILayout.HelpBox(outOfPlace + (outOfPlace == 1 ? " file is" : " files are") + " out of place.", MessageType.Info);
                 if (GUILayout.Button("Open Project Linter")) LinterWindow.Open();
+            }
+
+            // ponytail: Start Day is modal, and update may not tick under it, so the count can come from
+            // the cache the last session's fetch wrote. A script published overnight is nudged a session late.
+            string[] stale = isEnd ? new string[0] : ScriptsWindow.StaleFiles;
+            if (stale.Length > 0)
+            {
+                EditorGUILayout.HelpBox(ScriptsWindow.UpdateNotice(stale), MessageType.Info);
+                if (GUILayout.Button("Open Add Scripts")) ScriptsWindow.Open();
             }
 
             using (new EditorGUI.DisabledScope(remaining > 0))
