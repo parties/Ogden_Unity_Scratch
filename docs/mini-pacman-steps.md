@@ -13,7 +13,7 @@ One script, `Collector`, on the Player. One rule a day. Eric shows each step on 
 3. The starter holds the game in `Assets/Demos/MiniPacman/`, `Assets/Scripts/Portal/TopDownMover.cs` and `MazeGhost.cs`, and Classroom Tools 4.6.0 (`Assets/Editor/ClassroomTools/`, the released files with the same GUIDs). So students import one file. Importing `ClassroomTools.unitypackage` on top later is safe: it writes over the same files.
 4. Don't import the starter into an own game: a project with its own `TopDownMover.cs` or `MazeGhost.cs` gets the red error `already contains a definition for 'TopDownMover'`.
 
-## Mon 12-14: Eat it
+## Mon 12-14: Eat!
 
 Rule: *When the player touches something, if it's a pellet, then it's gone.*
 
@@ -53,7 +53,7 @@ Errors students will likely hit:
 | The penguin bumps into a present and stops, nothing happens | The pellet's **Is Trigger** box is unchecked: Pellet > Circle Collider 2D > tick Is Trigger (or re-import the starter). |
 | The penguin goes over presents, nothing happens, no red error | The tag is misspelled: it must be `"Pellet"`, capital P, inside quotes. Or Collector is not on the Player (Add Component again). |
 
-## Tue 12-15: Count it
+## Tue 12-15: Count!
 
 Rule: *When the player eats a pellet, then add 1 to pellets.*
 
@@ -76,7 +76,7 @@ Errors students will likely hit:
 | `The name 'pellet' does not exist in the current context` | Spelling: `pellets` with an s, the same in all three places. |
 | Pellets disappear but the number stays 0 | The `+ 1` line is outside the Pellet if, or you're watching another object: click Player during Play. |
 
-## Wed 12-16: Open it
+## Wed 12-16: Open!
 
 Rule: *When every frame, if pellets is 5 or more, then the door goes away.*
 
@@ -103,7 +103,7 @@ Errors students will likely hit:
 | `Invalid expression term '>'` or similar on the if | It's `>=` (greater-than, then equals), not `=>`. |
 | Door never goes away, no red error | The if must be inside `Update`, not inside OnTriggerEnter2D's Pellet if; and `5` must be a number you can reach. |
 
-## Thu 12-17: Win it, lose it
+## Thu 12-17: Win! / Lose!
 
 Rule: *When the player touches the goal, then show YOU WIN. When the player touches the ghost, then show YOU LOSE and the player is gone.*
 
