@@ -100,7 +100,7 @@ Errors students will likely hit:
 |---|---|
 | `Type 'Collector' already defines a member called 'Update'` (CS0111) | Monday's empty Update is still there: delete the empty one, keep the one with the if. |
 | Red `UnassignedReferenceException: The variable door of Collector has not been assigned` at 5 pellets | Stop, click Player, drag Door from the Hierarchy onto Collector > Door. |
-| `Invalid expression term '>'` or similar on the if | It's `>=` (greater-than, then equals), not `=>`. |
+| `CS1660: Cannot convert lambda expression to type 'bool'` on the if | It's `>=` (greater-than, then equals), not `=>`. |
 | Door never goes away, no red error | The if must be inside `Update`, not inside OnTriggerEnter2D's Pellet if; and `5` must be a number you can reach. |
 
 ## Thu 12-17: Win! / Lose!
